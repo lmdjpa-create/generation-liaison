@@ -15,6 +15,19 @@ test('announcement panel displays messages without a title or manual refresh but
   assert.match(panel, /id="admin-announcements-list"/);
 });
 
+test('the bold 2027 greeting is shown for every authenticated account', () => {
+  const greeting = source.match(/<section id="global-new-year-greeting"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(greeting);
+  assert.match(greeting, /<strong>Bonne et Heureuse Année 2027<\/strong>/);
+  assert.match(greeting, /aria-label="Message pour tous les comptes"/);
+  const viewStart = source.indexOf('    async function setAuthenticatedView(user)');
+  const viewEnd = source.indexOf('        if (user.passwordChangeRequired)', viewStart);
+  assert.match(source.slice(viewStart, viewEnd), /global-new-year-greeting'\)\.hidden = false/);
+  const logoutStart = source.indexOf('    async function deconnecterUtilisateur(');
+  const logoutEnd = source.indexOf("        document.getElementById('establishment-announcement-form').reset();", logoutStart);
+  assert.match(source.slice(logoutStart, logoutEnd), /global-new-year-greeting'\)\.hidden = true/);
+});
+
 function node(tag = 'div') {
   return {
     tag, children: [], style: {}, textContent: '', listeners: {},

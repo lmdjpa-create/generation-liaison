@@ -13,6 +13,16 @@ test('lost-person guidance keeps its safety limits in English', () => {
   assert.match(translate('Aucun proche n’est prévenu automatiquement et aucune position n’est envoyée.'), /No one is notified automatically and no location is sent/);
 });
 
+test('senior home-address settings explain conditional professional sharing in English', () => {
+  const translate = setup('en').window.generationLiaisonTranslate;
+  assert.equal(translate('Mon adresse pour les rendez-vous'), 'My address for appointments');
+  assert.equal(translate('Ville'), 'City');
+  assert.equal(translate('Adresse du domicile'), 'Home address');
+  assert.match(translate('Votre ville est indiquée au professionnel lors d’une demande. L’adresse complète n’apparaît dans ses demandes et son agenda qu’après confirmation du rendez-vous, si vous l’autorisez ci-dessous.'), /only after the appointment is confirmed/);
+  assert.equal(translate('Autoriser l’affichage de mon adresse au professionnel après confirmation du rendez-vous'),
+    'Allow the professional to see my address after the appointment is confirmed');
+});
+
 test('guardian dashboard labels translate to English', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.equal(translate('Espace tuteur légal'), 'Legal guardian workspace');
@@ -2147,7 +2157,7 @@ test('English calendar translates dates, empty states and deletion confirmation'
   context.renderCalendar();
   assert.equal(element('calendar-title').textContent, 'Week of March 23, 2026');
   assert.equal(element('calendar-grid').children[0].textContent, 'Mon.');
-  assert.equal(element('calendar-grid').children[7].children[0].attrs['aria-label'], 'Monday, March 23, 2026');
+  assert.equal(element('calendar-grid').children[7].attrs['aria-label'], 'Monday, March 23, 2026');
   assert.equal(element('calendar-week-summary-content').children[0].textContent, 'No appointments this week.');
   assert.ok(element('calendar-selected-day').children.some(child => child.textContent === 'No appointments on this date.'));
   context.calendarView = 'month';
@@ -2337,7 +2347,7 @@ test('personal deletion confirms each event, guards rerenders and ignores stale 
   context.calendarView = 'week';
   const weekOperation = getRemove().listeners.click();
   context.renderCalendar();
-  const day = element('calendar-grid').children.map(cell => cell.children?.[0])
+  const day = element('calendar-grid').children
     .find(button => button?.dataset?.calendarDay === '2026-03-28');
   assert.ok(day);
   day.focus();
@@ -2874,7 +2884,7 @@ test('service rating privacy disclosures have English translations', () => {
   const translate = setup('en').window.generationLiaisonTranslate;
   assert.match(translate('Pour les avis sur les services : note de 1 à 5, réservation concernée, profil senior et compte auteur ; aucun commentaire n’est demandé ;'), /For service ratings/);
   assert.match(translate('Permettre au senior et à ses aidants associés d’évaluer une prestation après que le partenaire l’a marquée comme terminée. La note est liée à une réservation réelle ; le catalogue ne présente aux familles autorisées que la moyenne et le nombre d’avis, sans nom ni commentaire ;'), /Allow the senior/);
-  assert.match(translate('Permettre aux seniors et à leurs aidants associés ainsi qu’aux soignants inscrits de proposer des rendez-vous. Chaque proposition attend la validation de l’autre participant et bloque provisoirement le créneau pendant 15 minutes. Un soignant ne peut proposer un rendez-vous qu’à un senior ayant déjà eu avec lui un rendez-vous confirmé. Le senior et ses aidants actifs associés peuvent recevoir une notification de la proposition. Les fiches de professionnels externes issues d’annuaires publics ne permettent pas de réserver ;'), /Each proposal waits for the other participant’s approval/);
+  assert.match(translate('Permettre aux seniors et à leurs aidants associés ainsi qu’aux soignants inscrits de proposer des rendez-vous. Chaque proposition attend la validation de l’autre participant et bloque provisoirement le créneau pendant 15 minutes. Un soignant ne peut proposer un rendez-vous qu’à un senior ayant déjà eu avec lui un rendez-vous confirmé. Le senior et ses aidants actifs associés peuvent recevoir une notification de la proposition. Le senior peut enregistrer sa ville et son adresse dans ses réglages : la ville est communiquée au professionnel concerné avec la demande ; l’adresse complète ne lui est communiquée que pour un rendez-vous confirmé et si le senior a expressément autorisé ce partage. Le senior peut retirer cet accord, ce qui empêche les consultations ultérieures de l’adresse dans l’application. Les fiches de professionnels externes issues d’annuaires publics ne permettent pas de réserver ;'), /full address is shared only for a confirmed appointment/);
   assert.match(translate('Les notes de service sont supprimées avec la réservation, le profil senior ou le compte qui les a déposées ; leur moyenne et leur nombre sont recalculés à partir des notes restantes.'), /Service ratings are deleted/);
 });
 
@@ -4263,9 +4273,11 @@ test('appointment and birthday messages translate without altering entered detai
     context
   );
   const submit = id => element(id).handlers.submit({ preventDefault() {} });
+  element('personal-event-description').value = 'Documents à apporter';
   await submit('personal-event-form');
   assert.equal(requests[0].url, '/api/agenda/events');
   assert.equal(requests[0].options.body.title, 'Votre réponse');
+  assert.equal(requests[0].options.body.description, 'Documents à apporter');
   assert.equal(requests[0].options.body.start, '2026-03-29T03:30');
   assert.equal(requests[0].options.body.durationMinutes, 30);
   assert.equal(element('personal-event-duration').value, '60');

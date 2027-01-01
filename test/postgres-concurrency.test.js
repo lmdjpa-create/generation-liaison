@@ -50,7 +50,8 @@ if (!connectionString) {
     const id = randomUUID();
     const seniorId = randomUUID();
     const token = randomBytes(32).toString('hex');
-    await pool.query('INSERT INTO senior_profiles (id, name) VALUES ($1, $2)', [seniorId, email]);
+    await pool.query('INSERT INTO senior_profiles (id, name, home_city) VALUES ($1, $2, $3)',
+      [seniorId, email, 'Test City']);
     await pool.query(`INSERT INTO app_users
       (id, senior_id, name, email, role, verification_status, verification_reviewed_at,
        password_salt, password_hash, google_calendar_refresh_token)

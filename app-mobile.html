@@ -142,11 +142,12 @@
         .calendar-scroll { overflow-x: auto; }
         .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(100px, 1fr)); gap: 3px; min-width: 700px; }
         .calendar-weekday { padding: 8px; text-align: center; font-weight: 700; }
-        .calendar-day { min-height: 100px; padding: 6px; border: 1px solid #d5dce2; border-radius: 6px; background: white; text-align: left; }
+        .calendar-day { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; box-sizing: border-box; width: 100%; min-width: 0; min-height: 100px; padding: 6px; border: 1px solid #d5dce2; border-radius: 6px; background: white; color: inherit; font: inherit; text-align: left; white-space: normal; cursor: pointer; }
         .calendar-day.outside { background: #f0f3f5; }
         #screen-agenda .calendar-day.today, #screen-agenda #calendar-selected-day[data-today="true"] { background: #e5f4ed; border: 2px solid #17684f; }
-        .calendar-day > button { border: 0; background: transparent; color: #18352e; font-weight: 700; cursor: pointer; }
-        .calendar-day > button[aria-pressed="true"] { border-radius: 50%; background: #2c3e50; color: white; }
+        .calendar-day:focus-visible { outline: 3px solid #17684f; outline-offset: 1px; }
+        .calendar-day-number { display: inline-flex; min-width: 28px; min-height: 28px; align-items: center; justify-content: center; border-radius: 50%; color: #18352e; font-weight: 700; }
+        .calendar-day[aria-pressed="true"] .calendar-day-number { background: #2c3e50; color: white; }
         .calendar-event { display: block; margin-top: 5px; padding: 4px; border-radius: 4px; background: #e8f4ee; color: #18352e; font-size: .9375rem; overflow-wrap: anywhere; }
         .calendar-event.pending { background: #fff3d6; color: #684f16; }
         .visit-card { margin: 12px 0; padding: 16px; border-radius: 12px; background: white; box-shadow: 0 3px 10px rgba(0,0,0,0.05); text-align: left; }
@@ -803,7 +804,7 @@
         .nav-item.active { color: var(--brand-dark); font-weight: 700; }
         .nav-item.active .nav-icon { background: var(--brand-soft); border-radius: 14px; padding: 2px 10px; }
         .calendar-toolbar button { border-color: var(--brand); color: var(--brand-dark); border-radius: 12px; }
-        .calendar-toolbar button[aria-pressed="true"], .calendar-day > button[aria-pressed="true"] { background: var(--brand); color: white; }
+        .calendar-toolbar button[aria-pressed="true"], .calendar-day[aria-pressed="true"] .calendar-day-number { background: var(--brand); color: white; }
         .calendar-event { background: var(--brand-soft); border-radius: 8px; }
         .visit-time { color: var(--brand-dark); }
         .next-visit-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 0 0 16px; padding: 18px; border-radius: 20px; color: white; background: linear-gradient(135deg, #34b087, var(--brand-dark)); box-shadow: 0 8px 20px rgba(31, 127, 97, 0.25); }
@@ -1141,10 +1142,11 @@
             box-sizing: border-box;
             border: 2px solid #0b4937;
         }
-        #screen-agenda :is(.calendar-toolbar, .calendar-day) button[aria-pressed="true"] {
+        #screen-agenda .calendar-toolbar button[aria-pressed="true"] {
             background: #17684f;
             color: white;
         }
+        #screen-agenda .calendar-day[aria-pressed="true"] { border-color: #17684f; }
         #screen-video-call .btn-danger { background: #a32222 !important; }
         #nav-bar {
             flex-wrap: nowrap;
@@ -1670,6 +1672,9 @@
 <section id="admin-announcements" class="form-card" hidden aria-label="Messages importants">
     <p id="admin-announcements-status" role="status" aria-live="polite"></p>
     <div id="admin-announcements-list" role="region" aria-label="Messages importants" tabindex="0"></div>
+</section>
+<section id="global-new-year-greeting" class="form-card" hidden aria-label="Message pour tous les comptes">
+    <p><strong>Bonne et Heureuse Année 2027</strong></p>
 </section>
 
 <!-- 📱 1. INTERFACE SÉNIOR (Avec Authentification) -->
@@ -2807,7 +2812,6 @@
                 <legend>Personnes qui recevront le message</legend>
                 <p id="establishment-announcement-recipients-status" role="status" aria-live="polite"></p>
                 <div id="establishment-announcement-recipients" style="max-height:360px;overflow:auto;"></div>
-                <button type="button" onclick="chargerDestinatairesMessagesEtablissement()">Actualiser les destinataires</button>
             </fieldset>
             <label for="establishment-announcement-title">Titre</label>
             <input id="establishment-announcement-title" maxlength="160" required>
@@ -3505,6 +3509,7 @@
     </section>
     <div id="pro-shortcuts" class="action-tiles">
         <button type="button" id="pro-directory-bookings-tile" class="action-tile" onclick="document.getElementById('directory-professional-bookings-details').open = true; document.getElementById('directory-professional-bookings-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">📨</span><span>Demandes de rendez-vous</span><span id="directory-professional-bookings-shortcut-count" class="importance-badge importance-follow-up" hidden></span></button>
+        <button type="button" id="pro-directory-search-tile" class="action-tile" onclick="switchScreen('directory')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🔎</span><span>Annuaire intérieur et extérieur</span></button>
         <button type="button" class="action-tile" onclick="ouvrirAgenda()"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span><span>Agenda</span></button>
         <button type="button" class="action-tile" onclick="document.getElementById('pro-intervention-tasks-details').open = true; document.getElementById('pro-intervention-tasks-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#fff1d8;">✅</span><span>Tâches</span></button>
         <button type="button" class="action-tile" onclick="document.getElementById('pro-home-visit-qr-details').open = true; document.getElementById('pro-home-visit-qr-details').scrollIntoView({behavior:globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth',block:'start'})"><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">▦</span><span>Arrivée QR</span></button>
@@ -4154,6 +4159,21 @@
         <p id="account-profile-status" role="status" aria-live="polite"></p>
       </details>
     </section>
+    <section class="form-card" id="senior-home-address-settings" hidden>
+      <details class="senior-tab-disclosure" id="senior-home-address-details" ontoggle="if (this.open) chargerCoordonneesSenior()">
+        <summary>Mon adresse pour les rendez-vous</summary>
+        <p>Votre ville est indiquée au professionnel lors d’une demande. L’adresse complète n’apparaît dans ses demandes et son agenda qu’après confirmation du rendez-vous, si vous l’autorisez ci-dessous.</p>
+        <form id="senior-home-address-form" class="form-grid">
+          <label for="senior-home-city">Ville</label>
+          <input id="senior-home-city" type="text" maxlength="120" autocomplete="address-level2" required>
+          <label for="senior-home-address">Adresse du domicile</label>
+          <textarea id="senior-home-address" rows="3" maxlength="500" autocomplete="street-address"></textarea>
+          <label class="notification-choice"><input id="senior-home-address-consent" type="checkbox"> Autoriser l’affichage de mon adresse au professionnel après confirmation du rendez-vous</label>
+          <button type="submit">Enregistrer mes coordonnées</button>
+        </form>
+        <p id="senior-home-address-status" class="helper-text" role="status" aria-live="polite"></p>
+      </details>
+    </section>
 <section class="form-card" style="text-align:left;" id="settings-aidant-links">
       <details class="senior-tab-disclosure" id="aidant-links-details">
         <summary>Mes profils accompagnés</summary>
@@ -4496,6 +4516,9 @@
                     <input id="personal-event-time" type="time" required>
                 </div>
             </div>
+            <label for="personal-event-description">Description du rendez-vous</label>
+            <textarea id="personal-event-description" maxlength="500" rows="3"></textarea>
+            <p class="helper-text">Le descriptif reste privé, même si vous partagez l’agenda.</p>
             <div id="personal-event-datepicker" role="dialog" aria-labelledby="personal-event-picker-month" hidden>
                 <div class="personal-event-picker-heading">
                     <button id="personal-event-picker-previous" type="button" aria-label="Mois précédent">←</button>
@@ -4624,7 +4647,7 @@
         <div id="directory-results" aria-live="polite">Recherchez un professionnel pour voir les profils disponibles.</div>
       </details>
     </section>
-    <section class="form-card">
+    <section class="form-card" id="directory-shared-section">
       <details class="senior-tab-disclosure">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📒</span>Annuaire partagé</summary>
         <p class="helper-text">Les professionnels enregistrés ici sont visibles et modifiables par le senior et ses aidants associés.</p>
@@ -4632,7 +4655,7 @@
         <div id="shared-directory-results" aria-live="polite"></div>
       </details>
     </section>
-    <section class="form-card">
+    <section class="form-card" id="directory-requester-bookings-section">
       <details class="senior-tab-disclosure" id="directory-requester-bookings-details">
         <summary><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">📅</span>Mes demandes de rendez-vous <span id="directory-requester-bookings-count" class="importance-badge importance-follow-up" hidden></span></summary>
         <div id="directory-requester-bookings" aria-live="polite">Chargement de vos demandes…</div>
@@ -4839,6 +4862,7 @@
     }
     let accountPhotoObjectUrl = null;
     let accountProfileRevision = 0;
+    let seniorHomeAddressRevision = 0;
     let accountPhotoLoadId = 0;
     let messagePhotoLoadId = 0;
     let messagePhotoObjectUrl = null;
@@ -5754,7 +5778,7 @@
         const staffAccessManager = connectedUser?.role === 'staff' &&
             connectedUser.establishmentStaffRole === 'access_manager';
         const directoryAllowed = screenName === 'directory' &&
-            ['senior', 'aidant'].includes(connectedUser?.role);
+            ['senior', 'aidant', 'pro'].includes(connectedUser?.role);
         const contactsAllowed = screenName === 'contacts' &&
             ['senior', 'aidant', 'pro', 'staff', 'establishment'].includes(connectedUser?.role) &&
             !staffAccessManager;
@@ -5818,6 +5842,9 @@
             document.getElementById('contacts-video-note').hidden = !videoAvailable;
             document.getElementById('contacts-video-instructions').hidden = !videoAvailable;
             document.getElementById('contacts-video-privacy').hidden = !videoAvailable;
+        }
+        if (screenName === 'settings') {
+            document.getElementById('senior-home-address-settings').hidden = connectedUser.role !== 'senior';
         }
         if (connectedUser.role === 'staff') {
             if (screenName === 'contacts' && !staffAccessManager) chargerContacts();
@@ -5934,8 +5961,10 @@
             chargerDirectoryBookings(true);
         } else if (screenName === 'directory') {
             chargerAnnuaire();
-            chargerAnnuairePartage();
-            chargerDirectoryBookings(false);
+            if (connectedUser.role !== 'pro') {
+                chargerAnnuairePartage();
+                chargerDirectoryBookings(false);
+            }
         } else if (screenName === 'agenda') {
             actualiserFuseauAgenda();
             chargerCalendrier();
@@ -7269,6 +7298,7 @@
             document.getElementById('aidant-task-reminders-status').textContent = '';
         }
         connectedUser = user;
+        document.getElementById('global-new-year-greeting').hidden = false;
         document.getElementById('staff-header').hidden = user.role !== 'staff' || !!user.passwordChangeRequired;
         document.getElementById('staff-name').textContent =
             user.role === 'staff' ? (user.name || user.firstName || '') : '';
@@ -7404,6 +7434,7 @@
         document.getElementById('settings-simple-display').style.display =
             ['aidant', 'pro'].includes(user.role) ? 'block' : 'none';
         document.getElementById('settings-senior-links').style.display = user.role === 'senior' ? 'block' : 'none';
+        document.getElementById('senior-home-address-settings').hidden = user.role !== 'senior';
         document.getElementById('settings-aidant-links').style.display =
             user.role === 'aidant' && !pendingAccess ? 'block' : 'none';
         document.getElementById('settings-pro-area').style.display =
@@ -7418,7 +7449,9 @@
         });
         document.getElementById('nav-settings').style.display = 'flex';
         document.getElementById('nav-directory').style.display =
-            user.role === 'aidant' && !pendingAccess ? 'flex' : 'none';
+            ['aidant', 'pro'].includes(user.role) && !pendingAccess ? 'flex' : 'none';
+        document.getElementById('directory-shared-section').hidden = user.role === 'pro';
+        document.getElementById('directory-requester-bookings-section').hidden = user.role === 'pro';
         document.getElementById('nav-proche').style.display =
             user.role === 'senior' && !pendingAccess ? 'flex' : 'none';
         document.getElementById('nav-contacts').style.display =
@@ -8571,6 +8604,97 @@
                 uploadButton.disabled = false;
             }
         });
+    }
+
+    async function chargerCoordonneesSenior() {
+        if (connectedUser?.role !== 'senior') return;
+        const revision = ++seniorHomeAddressRevision;
+        const userId = connectedUser.id;
+        const form = document.getElementById('senior-home-address-form');
+        const city = document.getElementById('senior-home-city');
+        const address = document.getElementById('senior-home-address');
+        const consent = document.getElementById('senior-home-address-consent');
+        const status = document.getElementById('senior-home-address-status');
+        const submit = form.querySelector('button[type="submit"]');
+        city.disabled = true;
+        address.disabled = true;
+        consent.disabled = true;
+        submit.disabled = true;
+        try {
+            const result = await planningRequest('/api/senior/home-address');
+            if (revision !== seniorHomeAddressRevision || connectedUser?.id !== userId) return;
+            city.value = result.city;
+            address.value = result.address;
+            consent.checked = result.shareAddressAfterAcceptance;
+            status.textContent = '';
+        } catch (error) {
+            if (revision === seniorHomeAddressRevision && connectedUser?.id === userId) {
+                status.textContent = window.generationLiaisonTranslateError(
+                    error.message, 'Impossible de charger les coordonnées du domicile.'
+                );
+            }
+        } finally {
+            if (revision === seniorHomeAddressRevision && connectedUser?.id === userId) {
+                city.disabled = false;
+                address.disabled = false;
+                consent.disabled = !address.value.trim();
+                submit.disabled = false;
+            }
+        }
+    }
+
+    function configurerCoordonneesSenior() {
+        const address = document.getElementById('senior-home-address');
+        const consent = document.getElementById('senior-home-address-consent');
+        const form = document.getElementById('senior-home-address-form');
+        const status = document.getElementById('senior-home-address-status');
+        const submit = form.querySelector('button[type="submit"]');
+        address.addEventListener('input', () => {
+            consent.disabled = !address.value.trim();
+            if (consent.disabled) consent.checked = false;
+        });
+        form.addEventListener('submit', async event => {
+            event.preventDefault();
+            if (connectedUser?.role !== 'senior') return;
+            const revision = seniorHomeAddressRevision;
+            const userId = connectedUser.id;
+            submit.disabled = true;
+            status.textContent = '';
+            try {
+                const result = await planningRequest('/api/senior/home-address', {
+                    method: 'PUT',
+                    body: {
+                        city: document.getElementById('senior-home-city').value,
+                        address: address.value,
+                        shareAddressAfterAcceptance: consent.checked
+                    }
+                });
+                if (revision !== seniorHomeAddressRevision || connectedUser?.id !== userId) return;
+                document.getElementById('senior-home-city').value = result.city;
+                address.value = result.address;
+                consent.checked = result.shareAddressAfterAcceptance;
+                consent.disabled = !address.value.trim();
+                status.textContent = window.generationLiaisonTranslate('Coordonnées du domicile enregistrées.');
+            } catch (error) {
+                if (revision === seniorHomeAddressRevision && connectedUser?.id === userId) {
+                    status.textContent = window.generationLiaisonTranslateError(
+                        error.message, 'Impossible d’enregistrer les coordonnées du domicile.'
+                    );
+                }
+            } finally {
+                if (revision === seniorHomeAddressRevision && connectedUser?.id === userId) {
+                    submit.disabled = false;
+                }
+            }
+        });
+    }
+
+    function reinitialiserCoordonneesSenior() {
+        seniorHomeAddressRevision++;
+        document.getElementById('senior-home-address-form').reset();
+        document.getElementById('senior-home-address-details').open = false;
+        document.getElementById('senior-home-address-settings').hidden = true;
+        document.getElementById('senior-home-address-status').textContent = '';
     }
 
     let tabletSettingsRevision = 0;
@@ -13559,24 +13683,26 @@
         } else {
             card.append(makeTextElement('p', window.generationLiaisonTranslate('Durée d’un rendez-vous non renseignée.'), 'helper-text'));
         }
-        card.append(boutonAnnuairePartage(professional.id, shared));
+        if (connectedUser?.role !== 'pro') {
+            card.append(boutonAnnuairePartage(professional.id, shared));
 
-        const slots = document.createElement('div');
-        const dateLabel = makeTextElement('label', window.generationLiaisonTranslate('Date du rendez-vous'));
-        const date = document.createElement('input');
-        date.type = 'date';
-        date.value = dateInputValue(new Date());
-        dateLabel.append(date);
-        const availability = makeTextElement('button', window.generationLiaisonTranslate('Voir les créneaux disponibles'));
-        availability.type = 'button';
-        availability.className = 'btn-submit';
-        availability.addEventListener('click', () => chargerCreneauxAnnuaire(
-            professional,
-            date.value,
-            slots,
-            availability
-        ));
-        card.append(dateLabel, availability, slots);
+            const slots = document.createElement('div');
+            const dateLabel = makeTextElement('label', window.generationLiaisonTranslate('Date du rendez-vous'));
+            const date = document.createElement('input');
+            date.type = 'date';
+            date.value = dateInputValue(new Date());
+            dateLabel.append(date);
+            const availability = makeTextElement('button', window.generationLiaisonTranslate('Voir les créneaux disponibles'));
+            availability.type = 'button';
+            availability.className = 'btn-submit';
+            availability.addEventListener('click', () => chargerCreneauxAnnuaire(
+                professional,
+                date.value,
+                slots,
+                availability
+            ));
+            card.append(dateLabel, availability, slots);
+        }
         return card;
     }
 
@@ -13745,7 +13871,7 @@
                 const item = document.createElement('article');
                 item.className = `directory-booking${booking.status === 'pending' ? ' directory-booking-pending' : ''}`;
                 const otherPerson = forProfessional
-                    ? booking.createdByRole === 'pro' ? booking.seniorName : booking.requesterName
+                    ? booking.seniorName || booking.requesterName
                     : booking.professionalName;
                 const pendingStatus = booking.createdByRole === 'pro'
                     ? forProfessional
@@ -13768,6 +13894,14 @@
                     })} · ${booking.durationMinutes} min`),
                     makeTextElement('p', status, 'visit-status')
                 );
+                if (forProfessional && booking.seniorCity) {
+                    item.append(makeTextElement('p',
+                        `${window.generationLiaisonTranslate('Ville')} : ${booking.seniorCity}`, 'helper-text'));
+                }
+                if (forProfessional && booking.status === 'confirmed' && booking.seniorAddress) {
+                    item.append(makeTextElement('p',
+                        `${window.generationLiaisonTranslate('Adresse du domicile')} : ${booking.seniorAddress}`, 'helper-text'));
+                }
                 const canRespond = booking.status === 'pending' &&
                     (forProfessional ? booking.createdByRole !== 'pro' : booking.createdByRole === 'pro');
                 if (canRespond) {
@@ -18149,6 +18283,13 @@
                     const label = `${calendarEventLabel(event, timeZone)} · ${event.durationMinutes} min`;
                     summaryContent.append(makeTextElement('p', label,
                         `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
+                    if (event.kind === 'personal' && event.description) {
+                        summaryContent.append(makeTextElement('p', event.description, 'helper-text'));
+                    }
+                    if (event.kind === 'directory' && event.status === 'confirmed' && event.homeAddress) {
+                        summaryContent.append(makeTextElement('p',
+                            `${window.generationLiaisonTranslate('Adresse du domicile')} : ${event.homeAddress}`, 'helper-text'));
+                    }
                     summaryContent.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
                 });
             }
@@ -18164,23 +18305,21 @@
             for (const date = new Date(start); date < end; date.setDate(date.getDate() + 1)) {
                 const dayValue = dateInputValue(date);
                 const outsideMonth = calendarView === 'month' && date.getMonth() !== selected.getMonth();
-                const cell = document.createElement('div');
+                const cell = document.createElement('button');
+                cell.type = 'button';
                 cell.className = 'calendar-day';
                 if (outsideMonth) cell.classList.add('outside');
                 if (dayValue === today) cell.classList.add('today');
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.dataset.calendarDay = dayValue;
-                button.textContent = String(date.getDate());
-                button.setAttribute('aria-label', window.generationLiaisonFormatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, locale));
-                button.setAttribute('aria-pressed', String(dayValue === calendarDate));
-                if (dayValue === today) button.setAttribute('aria-current', 'date');
-                button.addEventListener('click', () => {
+                cell.dataset.calendarDay = dayValue;
+                cell.setAttribute('aria-label', window.generationLiaisonFormatDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, locale));
+                cell.setAttribute('aria-pressed', String(dayValue === calendarDate));
+                if (dayValue === today) cell.setAttribute('aria-current', 'date');
+                cell.addEventListener('click', () => {
                     calendarDate = dayValue;
                     if (outsideMonth) chargerCalendrier();
                     else renderCalendar();
                 });
-                cell.append(button);
+                cell.append(makeTextElement('span', String(date.getDate()), 'calendar-day-number'));
                 calendarEvents.filter(event => calendarEventDate(event.scheduledAt, timeZone) === dayValue).forEach(event => {
                     cell.append(makeTextElement('span', calendarEventLabel(event, timeZone), `calendar-event${event.status === 'pending' ? ' pending' : ''}`));
                 });
@@ -18196,6 +18335,13 @@
         events.forEach(event => {
             const label = `${calendarEventLabel(event, timeZone)} · ${event.durationMinutes} min`;
             details.append(makeTextElement('p', label, 'calendar-event'));
+            if (event.kind === 'personal' && event.description) {
+                details.append(makeTextElement('p', event.description, 'helper-text'));
+            }
+            if (event.kind === 'directory' && event.status === 'confirmed' && event.homeAddress) {
+                details.append(makeTextElement('p',
+                    `${window.generationLiaisonTranslate('Adresse du domicile')} : ${event.homeAddress}`, 'helper-text'));
+            }
             details.append(createReadAloudButton(label, 'Écouter le rendez-vous'));
             if (event.kind === 'personal') {
                 const deletionDetails = `${event.title}\n${window.generationLiaisonFormatDate(new Date(event.scheduledAt), {
@@ -18313,7 +18459,7 @@
                                         : button.dataset?.deletionAck === activeAcknowledgment));
                                 replacement?.focus({ preventScroll: true });
                             } else if (activeCalendarDay) {
-                                const replacement = [...grid.children].map(cell => cell.children?.[0])
+                                const replacement = [...grid.children]
                                     .find(button => button?.dataset?.calendarDay === activeCalendarDay);
                                 replacement?.focus({ preventScroll: true });
                             }
@@ -20927,7 +21073,7 @@
         }
         if (button.disabled || establishmentAnnouncementSends.has(session.headers.Authorization)) return;
         if (!establishmentAnnouncementRecipientsReady || establishmentAnnouncementRecipientAuthorization !== session.headers.Authorization) {
-            status.textContent = window.generationLiaisonTranslate('Actualisez les destinataires avant d’envoyer le message.');
+            status.textContent = window.generationLiaisonTranslate('Fermez puis rouvrez ce panneau pour recharger les destinataires avant d’envoyer le message.');
             return;
         }
         const recipientIds = Array.from(document.querySelectorAll('#establishment-announcement-recipients input:checked'), input => input.value);
@@ -22786,6 +22932,7 @@
         document.getElementById('admin-announcements').hidden = true;
         document.getElementById('admin-announcements-list').replaceChildren();
         document.getElementById('admin-announcements-status').textContent = '';
+        document.getElementById('global-new-year-greeting').hidden = true;
         document.getElementById('establishment-announcement-form').reset();
         document.getElementById('establishment-announcement-status').textContent = '';
         associationLoadId++;
@@ -22834,6 +22981,7 @@
         reinitialiserPhotosContacts();
         reinitialiserPhotoMessages();
         reinitialiserProfil();
+        reinitialiserCoordonneesSenior();
         nextVisitLoadId++;
         nextVisitEvent = null;
         nextVisitMessage = 'Chargement du prochain rendez-vous…';
@@ -24298,6 +24446,7 @@
             configurerCompteursMessages();
         }
         configurerProfil();
+        configurerCoordonneesSenior();
         configurerFormulairesCoordination();
         configurerFormulairesInformationsPersonne();
         configurerPreferencesNotification();
@@ -24642,15 +24791,18 @@
                 const startValue = document.getElementById('personal-event-start').value;
                 sentDate = startValue.slice(0, 10);
                 const title = document.getElementById('personal-event-title').value;
+                const description = document.getElementById('personal-event-description').value;
                 const draftRevision = personalEventDraftRevision;
                 const draftFields = ['personal-event-title', 'personal-event-date', 'personal-event-time',
-                    'personal-event-start', 'personal-event-duration', 'personal-event-recurrence', 'personal-event-reminder'];
+                    'personal-event-start', 'personal-event-duration', 'personal-event-description',
+                    'personal-event-recurrence', 'personal-event-reminder'];
                 const draftValues = draftFields.map(id => document.getElementById(id).value);
                 message.dataset.agendaSaving = 'true';
                 definirMessageFormulaireAgenda(message, 'Enregistrement en cours. Patientez.', true);
                 if (uncertainPersonalEventActive) actualiserAvertissementAjoutAgenda();
                 const result = await planningRequest('/api/agenda/events', { method: 'POST', onSent: () => { requestSent = true; }, body: {
                     title,
+                    description,
                     start: startValue,
                     durationMinutes: Number(document.getElementById('personal-event-duration').value),
                     recurrence: document.getElementById('personal-event-recurrence').value,
@@ -24668,6 +24820,7 @@
                 if (draftRevision === personalEventDraftRevision &&
                     draftFields.every((id, index) => document.getElementById(id).value === draftValues[index])) {
                     document.getElementById('personal-event-title').value = '';
+                    document.getElementById('personal-event-description').value = '';
                     document.getElementById('personal-event-duration').value = '60';
                 }
                 if (revision === calendarRevision) {
@@ -24690,6 +24843,7 @@
                 }
                 afficherErreurFormulaireAgenda(message, error, 'Impossible d’ajouter le rendez-vous.', [
                     'Accès à l’agenda non autorisé.', 'Indiquez un titre de 120 caractères maximum.',
+                    'La description doit contenir au maximum 500 caractères.',
                     'Choisissez une date avant d’ajouter le rendez-vous.',
                     'Vérifiez votre fuseau horaire avant d’ajouter le rendez-vous.',
                     'Choisissez une date et une heure valides.', 'Choisissez une durée entre 5 minutes et 24 heures.',

@@ -47,7 +47,7 @@ function setup() {
     }
   };
   const context = {
-    URL,
+    URL, connectedUser: { role: 'senior' },
     document, directoryOffset: 0, directoryLoadId: 0, directorySearchParams: null,
     sharedDirectoryLoadId: 0, directoryLocation: null,
     window: {
@@ -155,6 +155,15 @@ test('verified directory cards show public profile, service area and appointment
   assert.match(rendered, /Compte professionnel validé/);
   assert.equal(card.children[0].children[0].src, 'https://example.test/profile.jpg');
 
+  context.connectedUser = { role: 'pro' };
+  const professionalCard = context.renderCard({
+    id: 'listed-professional',
+    name: 'Sam Exemple',
+    activity: 'Aide à domicile',
+    verified: true
+  });
+  assert.doesNotMatch(text(professionalCard), /Ajouter à l’annuaire partagé|Date du rendez-vous|Voir les créneaux disponibles/);
+
   const incompleteCard = context.renderCard({
     id: 'incomplete-professional',
     name: 'Alex Exemple',
@@ -196,7 +205,9 @@ test('external directory cards show source hours, business status and map link',
   });
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
   assert.match(text(card), /Salon de coiffure/);
+  assert.match(text(card), /10 rue Exemple, Lyon/);
   assert.match(text(card), /Ville : Lyon/);
+  assert.match(text(card), /Source publique : Google Places/);
   assert.match(text(card), /Lundi : 09:00–17:00/);
   assert.match(text(card), /actuellement fermé/);
   assert.match(text(card), /opérationnel/);

@@ -2613,7 +2613,7 @@ test('senior tabs retain controls and results', () => {
   assert.match(agenda, /id="calendar-grid"/);
   assert.match(directory, /<details class="senior-tab-disclosure"[^>]*>\s*<summary>[\s\S]*?Chercher un professionnel<\/summary>[\s\S]*?id="directory-search-form"[\s\S]*?id="directory-results"[\s\S]*?<\/details>/);
   assert.match(directory, /<details class="senior-tab-disclosure">\s*<summary>[\s\S]*?Annuaire partagé<\/summary>[\s\S]*?id="shared-directory-refresh"[\s\S]*?id="shared-directory-results"[\s\S]*?<\/details>/);
-  assert.match(directory, /<details class="senior-tab-disclosure">\s*<summary>[\s\S]*?Mes demandes de rendez-vous<\/summary>[\s\S]*?id="directory-requester-bookings"[\s\S]*?<\/details>/);
+  assert.match(directory, /<details class="senior-tab-disclosure" id="directory-requester-bookings-details">\s*<summary>[\s\S]*?Mes demandes de rendez-vous[\s\S]*?<\/summary>[\s\S]*?id="directory-requester-bookings"[\s\S]*?<\/details>/);
   assert.equal((directory.match(/<details class="senior-tab-disclosure"[^>]*>/g) || []).length, 3);
   assert.match(source, /#screen-directory \.senior-tab-disclosure > summary,[\s\S]*?display:\s*flex;/);
   assert.match(contacts, /<details class="senior-tab-disclosure" id="contacts-add-details">[\s\S]*?id="add-app-contact-form"[\s\S]*?<\/details>[\s\S]*?<details class="senior-tab-disclosure">[\s\S]*?id="contacts-list"[\s\S]*?<\/details>/);
@@ -2632,11 +2632,11 @@ test('professional sections and settings retain their controls in closed tabs', 
   const professional = extract('<div id="screen-pro"', '<div id="screen-messages"');
   const settings = extract('<div id="screen-settings"', '<div id="screen-agenda"');
   for (const [label, control] of [
-    ['Demandes reçues', 'directory-professional-bookings'],
+    ['Demandes et propositions de rendez-vous', 'directory-professional-bookings'],
     ['Agenda des services du quotidien', 'pro-service-planning'],
     ['Coordination de l’équipe', 'member-form']
   ]) {
-    assert.match(professional, new RegExp(`<details class="senior-tab-disclosure">\\s*<summary>[^<]*<span[^>]*>[^<]*<\\/span>${label}<\\/summary>[\\s\\S]*?id="${control}"`));
+    assert.match(professional, new RegExp(`<details class="senior-tab-disclosure"[^>]*>\\s*<summary>[^<]*<span[^>]*>[^<]*<\\/span>${label}[\\s\\S]*?<\\/summary>[\\s\\S]*?id="${control}"`));
   }
   for (const [section, label, control] of [
     ['settings-senior-display', 'Affichage senior', 'temporairement indisponible'],
@@ -2669,12 +2669,12 @@ test('agenda shows the selected day and keeps explanations and Google controls a
 
 test('day view displays only the selected day and preserves week and month views', () => {
   const elements = new Map();
-  const node = () => ({
-    children: [], attrs: {}, dataset: {}, hidden: false, classList: { add() {} },
+  const node = tag => ({
+    tag, children: [], attrs: {}, dataset: {}, hidden: false, listeners: {}, classList: { add() {} },
     replaceChildren(...items) { this.children = items; },
     append(...items) { this.children.push(...items); },
     setAttribute(name, value) { this.attrs[name] = value; },
-    addEventListener() {}
+    addEventListener(name, listener) { this.listeners[name] = listener; }
   });
   const element = id => {
     if (!elements.has(id)) elements.set(id, node());
@@ -2686,7 +2686,7 @@ test('day view displays only the selected day and preserves week and month views
     calendarEvents: [
       { kind: 'personal', id: 'personal', title: 'Médecin', scheduledAt: '2026-03-29T08:00:00Z', durationMinutes: 30 },
       { kind: 'directory', title: 'En attente', status: 'pending', scheduledAt: '2026-03-29T10:00:00Z', durationMinutes: 30 },
-      { kind: 'visit', title: 'Autre jour', scheduledAt: '2026-03-28T22:30:00Z', durationMinutes: 30 }
+      { kind: 'visit', title: 'Autre jour', scheduledAt: '2026-03-28T08:30:00Z', durationMinutes: 30 }
     ],
     connectedUser: { role: 'senior' },
     window: { generationLiaisonTranslate: text => text, generationLiaisonLocale: () => 'fr-FR',
@@ -2710,7 +2710,7 @@ test('day view displays only the selected day and preserves week and month views
   assert.match(element('calendar-title').textContent, /29 mars 2026/);
   const details = element('calendar-selected-day').children;
   assert.equal(details.filter(item => item.tag === 'p').length, 2);
-  assert.equal(details.filter(item => item.tag === 'button').length, 2);
+  assert.equal(details.filter(item => item.tag === 'button').length, 3);
   assert.ok(details.some(item => item.textContent?.includes('Médecin')));
   assert.ok(details.some(item => item.textContent?.includes('en attente')));
   assert.ok(details.some(item => item.textContent === 'Supprimer ce rendez-vous'));
@@ -2737,18 +2737,20 @@ test('day view displays only the selected day and preserves week and month views
   assert.equal(element('calendar-grid').children.length, 49);
   context.calendarDate = context.today();
   context.render();
-  let dateButtons = element('calendar-grid').children.slice(7).map(cell => cell.children[0]);
-  assert.equal(dateButtons.filter(button => button.attrs['aria-current'] === 'date').length, 1);
-  assert.equal(dateButtons.find(button => button.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'true');
+  let dateCells = element('calendar-grid').children.slice(7);
+  assert.equal(dateCells.filter(cell => cell.attrs['aria-current'] === 'date').length, 1);
+  assert.equal(dateCells.find(cell => cell.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'true');
+  assert.equal(dateCells.every(cell => cell.tag === 'button'), true);
   assert.equal(element('calendar-selected-day').attrs['data-today'], 'true');
   const otherDay = new Date(`${context.calendarDate}T12:00:00Z`);
   const originalMonth = otherDay.getUTCMonth();
   otherDay.setUTCDate(otherDay.getUTCDate() + 1);
   if (otherDay.getUTCMonth() !== originalMonth) otherDay.setUTCDate(otherDay.getUTCDate() - 2);
-  context.calendarDate = otherDay.toISOString().slice(0, 10);
-  context.render();
-  dateButtons = element('calendar-grid').children.slice(7).map(cell => cell.children[0]);
-  assert.equal(dateButtons.find(button => button.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'false');
+  const otherDayValue = otherDay.toISOString().slice(0, 10);
+  dateCells.find(cell => cell.dataset.calendarDay === otherDayValue).listeners.click();
+  assert.equal(context.calendarDate, otherDayValue);
+  dateCells = element('calendar-grid').children.slice(7);
+  assert.equal(dateCells.find(cell => cell.attrs['aria-current'] === 'date').attrs['aria-pressed'], 'false');
   assert.equal(element('calendar-selected-day').attrs['data-today'], 'false');
   context.setView('day');
   context.calendarDate = context.today();

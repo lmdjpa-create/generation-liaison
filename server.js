@@ -6916,8 +6916,11 @@ app.delete('/api/admin/external-professionals/:id', requireAuth, requireAdmin, a
 });
 
 app.post('/api/directory/search', requireAuth, async (req, res) => {
-  if (!['senior', 'aidant'].includes(req.authUser.role)) {
-    return res.status(403).json({ error: 'L’annuaire est réservé aux seniors et aux aidants.' });
+  if (!['senior', 'aidant', 'pro'].includes(req.authUser.role)) {
+    return res.status(403).json({ error: 'Accès à l’annuaire non autorisé.' });
+  }
+  if (req.authUser.role === 'pro' && req.authUser.verificationStatus !== 'approved') {
+    return res.status(403).json({ error: 'Compte professionnel en attente de validation.' });
   }
   const query = typeof req.body?.q === 'string' ? req.body.q.trim() : '';
   const latitude = req.body?.latitude === undefined || req.body.latitude === null
@@ -7244,6 +7247,16 @@ app.post('/api/directory/:professionalId/bookings', requireAuth, requireAidantSe
         return res.status(403).json({ error: 'Ce profil senior n’est plus associé à votre compte.' });
       }
     }
+    const { rows: profiles } = await client.query(
+      `SELECT id FROM senior_profiles
+       WHERE id = $1 AND home_city IS NOT NULL AND BTRIM(home_city) <> ''
+       FOR SHARE`,
+      [req.authUser.seniorId]
+    );
+    if (!profiles[0]) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Enregistrez votre ville dans Réglages avant de demander un rendez-vous.' });
+    }
     const { rows } = await client.query(
       `SELECT id, appointment_timezone, appointment_weekly_hours,
               appointment_duration_minutes, google_calendar_refresh_token
@@ -7386,6 +7399,73 @@ app.get('/api/directory/booking-contacts', requireAuth, async (req, res) => {
   }
 });
 
+app.get('/api/senior/home-address', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le compte senior peut consulter ces coordonnées.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT home_city, home_address, home_address_share_consent, home_address_share_consented_at
+       FROM senior_profiles WHERE id = $1`,
+      [req.authUser.seniorId]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Profil senior introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      city: rows[0].home_city || '',
+      address: rows[0].home_address || '',
+      shareAddressAfterAcceptance: rows[0].home_address_share_consent,
+      consentUpdatedAt: rows[0].home_address_share_consented_at
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible de charger les coordonnées du domicile.');
+  }
+});
+
+app.put('/api/senior/home-address', requireAuth, async (req, res) => {
+  if (req.authUser.role !== 'senior') {
+    return res.status(403).json({ error: 'Seul le compte senior peut modifier ces coordonnées.' });
+  }
+  let city;
+  let address;
+  try {
+    city = requiredText(req.body?.city, 120, 'ville').replace(/\s+/g, ' ');
+    address = (optionalText(req.body?.address ?? '', 500, 'adresse') || '').replace(/\s+/g, ' ');
+  } catch (error) {
+    return sendApiError(res, error, 'Indiquez une ville valide et une adresse de 500 caractères maximum.');
+  }
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(city + address)) {
+    return res.status(400).json({ error: 'Les coordonnées contiennent des caractères non autorisés.' });
+  }
+  if (typeof req.body?.shareAddressAfterAcceptance !== 'boolean') {
+    return res.status(400).json({ error: 'Choisissez si l’adresse peut être partagée après acceptation.' });
+  }
+  if (req.body.shareAddressAfterAcceptance && !address) {
+    return res.status(400).json({ error: 'Saisissez une adresse avant d’autoriser son partage.' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `UPDATE senior_profiles
+       SET home_city = $2, home_address = NULLIF($3, ''),
+           home_address_share_consent = $4,
+           home_address_share_consented_at = CASE WHEN $4 THEN CURRENT_TIMESTAMP ELSE NULL END
+       WHERE id = $1
+       RETURNING home_city, home_address, home_address_share_consent, home_address_share_consented_at`,
+      [req.authUser.seniorId, city, address, req.body.shareAddressAfterAcceptance]
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Profil senior introuvable.' });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      city: rows[0].home_city,
+      address: rows[0].home_address || '',
+      shareAddressAfterAcceptance: rows[0].home_address_share_consent,
+      consentUpdatedAt: rows[0].home_address_share_consented_at
+    });
+  } catch (error) {
+    sendApiError(res, error, 'Impossible d’enregistrer les coordonnées du domicile.');
+  }
+});
+
 app.post('/api/directory/bookings/propose', requireAuth, async (req, res) => {
   if (req.authUser.role !== 'pro') {
     return res.status(403).json({ error: 'Seul un professionnel peut proposer un rendez-vous à un client connu.' });
@@ -7407,20 +7487,25 @@ app.post('/api/directory/bookings/propose', requireAuth, async (req, res) => {
     await client.query('BEGIN');
     await lockScheduleParticipants(client, req.authUser.id, seniorProfileId);
     const { rows: clients } = await client.query(
-      `SELECT senior.id, senior.email
+      `SELECT senior.id, senior.email, senior_profile.home_city
        FROM app_users senior
+       JOIN senior_profiles senior_profile ON senior_profile.id = senior.senior_id
        WHERE senior.senior_id = $1 AND senior.role = 'senior' AND senior.is_active = TRUE
          AND EXISTS (
            SELECT 1 FROM app_directory_bookings prior
            WHERE prior.professional_user_id = $2 AND prior.senior_profile_id = $1
              AND prior.status = 'confirmed'
          )
-       FOR SHARE OF senior`,
+       FOR SHARE OF senior, senior_profile`,
       [seniorProfileId, req.authUser.id]
     );
     if (!clients[0]) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Cette personne ne figure pas parmi vos clients confirmés.' });
+    }
+    if (!clients[0].home_city?.trim()) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'La personne doit enregistrer sa ville dans Réglages avant de recevoir une proposition.' });
     }
     const { rows: professionals } = await client.query(
       `SELECT id, appointment_timezone, appointment_weekly_hours,
@@ -7553,12 +7638,18 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
               booking.hold_expires_at, booking.created_at,
               requester.name AS requester_name, professional.name AS professional_name,
               professional.appointment_timezone, booking.senior_profile_id, requester.role AS requester_role,
-              senior.name AS senior_name
+              senior.name AS senior_name,
+              CASE WHEN $1 = 'pro' AND senior.id IS NOT NULL
+                   THEN senior_profile.home_city ELSE NULL END AS senior_city,
+              CASE WHEN $1 = 'pro' AND booking.status = 'confirmed'
+                         AND senior.id IS NOT NULL AND senior_profile.home_address_share_consent
+                   THEN senior_profile.home_address ELSE NULL END AS senior_address
        FROM app_directory_bookings booking
        JOIN app_users requester ON requester.id = booking.requester_user_id
        JOIN app_users professional ON professional.id = booking.professional_user_id
        LEFT JOIN app_users senior ON senior.senior_id = booking.senior_profile_id
          AND senior.role = 'senior' AND senior.is_active = TRUE
+       LEFT JOIN senior_profiles senior_profile ON senior_profile.id = booking.senior_profile_id
        WHERE (($1 = 'pro' AND booking.professional_user_id = $2)
           OR ($1 IN ('senior', 'aidant') AND (
             booking.senior_profile_id = $3 OR
@@ -7590,6 +7681,8 @@ app.get('/api/directory/bookings', requireAuth, requireAidantSeniorContext, asyn
           ? 'Créneau réservé : personne non identifiée' : row.professional_name,
         requesterName: req.authUser.role === 'pro' ? row.requester_name : null,
         seniorName: req.authUser.role === 'pro' ? row.senior_name : null,
+        seniorCity: req.authUser.role === 'pro' ? row.senior_city : null,
+        seniorAddress: req.authUser.role === 'pro' ? row.senior_address : null,
         createdByRole: row.requester_role,
         timeZone: req.authUser.role !== 'pro' && !row.senior_profile_id ? 'Europe/Paris' : row.appointment_timezone,
         scheduledAt: row.scheduled_at,
@@ -10472,7 +10565,7 @@ async function loadPersonalAgenda(
   const bounds = `$2::date::timestamp AT TIME ZONE $4::text`;
   const endBounds = `$3::date::timestamp AT TIME ZONE $4::text`;
   const { rows: own } = await pool.query(
-    personalOccurrencesQuery(`SELECT id, title, starts_at, duration_minutes, recurrence, recurrence_timezone, recurrence_start_date, recurrence_local_time, birth_date FROM app_personal_events
+    personalOccurrencesQuery(`SELECT id, title, description, starts_at, duration_minutes, recurrence, recurrence_timezone, recurrence_start_date, recurrence_local_time, birth_date FROM app_personal_events
      WHERE owner_user_id = $1 AND starts_at < ${endBounds}
        AND (recurrence <> 'none' OR starts_at >= ${bounds})`, '$4::text'),
     [user.id, start, end, viewerTimeZone]
@@ -10513,7 +10606,7 @@ async function loadPersonalAgenda(
   return [
     ...own.map(row => ({
       id: row.id, kind: 'personal', scheduledAt: row.starts_at, durationMinutes: row.duration_minutes,
-      title: row.title, person: null, status: 'confirmed', recurrence: row.recurrence,
+      title: row.title, description: row.description, person: null, status: 'confirmed', recurrence: row.recurrence,
       conflict: !next && overlaps(row, [...otherEvents, ...own.filter(item => item.id !== row.id)].concat(shared))
     })),
     ...shared.map(row => ({
@@ -10561,7 +10654,8 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        )
        SELECT visit.id, 'visit' AS kind, visit.scheduled_at, visit.duration_minutes,
               visit.visit_type AS title, visit.status,
-              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END AS person
+              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END AS person,
+              NULL::text AS home_address
        FROM planning_visits visit
        JOIN planning_recipients recipient ON recipient.id = visit.recipient_id
          AND recipient.organization_id = visit.organization_id
@@ -10582,7 +10676,8 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        UNION ALL
        SELECT booking.id, 'service', booking.requested_at, 30,
               partner.display_name, booking.status,
-              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END
+              CASE WHEN $3 = 'pro' THEN recipient.name ELSE NULL END,
+              NULL::text
        FROM planning_service_bookings booking
        JOIN planning_service_partners partner ON partner.id = booking.partner_id
          AND partner.organization_id = booking.organization_id
@@ -10605,13 +10700,22 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
        UNION ALL
        SELECT CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN NULL ELSE booking.id END,
               'directory', booking.scheduled_at, booking.duration_minutes,
-              CASE WHEN $3 = 'pro' THEN requester.name
+              CASE WHEN $3 = 'pro' AND senior_account.id IS NOT NULL THEN senior_profile.name
+                   WHEN $3 = 'pro' THEN requester.name
                    WHEN booking.senior_profile_id IS NULL THEN 'Créneau réservé : personne non identifiée'
                    ELSE professional.name END,
-              CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN 'occupied' ELSE booking.status END, NULL
+              CASE WHEN $3 <> 'pro' AND booking.senior_profile_id IS NULL THEN 'occupied' ELSE booking.status END,
+              CASE WHEN $3 = 'pro' AND senior_account.id IS NOT NULL THEN senior_profile.home_city ELSE NULL END,
+              CASE WHEN $3 = 'pro' AND booking.status = 'confirmed'
+                         AND senior_account.id IS NOT NULL
+                         AND senior_profile.home_address_share_consent
+                   THEN senior_profile.home_address ELSE NULL END
        FROM app_directory_bookings booking
        JOIN app_users requester ON requester.id = booking.requester_user_id
        JOIN app_users professional ON professional.id = booking.professional_user_id
+       LEFT JOIN senior_profiles senior_profile ON senior_profile.id = booking.senior_profile_id
+       LEFT JOIN app_users senior_account ON senior_account.senior_id = booking.senior_profile_id
+         AND senior_account.role = 'senior' AND senior_account.is_active = TRUE
        CROSS JOIN bounds
        WHERE bounds.authorized AND booking.status IN ('pending', 'confirmed')
          AND (NOT $7::boolean OR (booking.scheduled_at >= CURRENT_TIMESTAMP AND booking.status = 'confirmed'
@@ -10637,6 +10741,7 @@ app.get('/api/planning/calendar', requireAuth, async (req, res) => {
       durationMinutes: row.duration_minutes,
       title: row.title,
       person: row.person,
+      homeAddress: row.home_address || null,
       status: row.status
     }));
     let personalEvents;
@@ -11535,6 +11640,7 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
     return res.status(403).json({ error: 'Accès à l’agenda non autorisé.' });
   }
   const title = typeof req.body?.title === 'string' ? req.body.title.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const start = req.body?.start;
   const recurrence = req.body?.recurrence === undefined ? 'none' : req.body.recurrence;
   const timeZone = req.body?.timeZone;
@@ -11543,6 +11649,10 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   const reminderMinutes = req.body?.reminderMinutes === undefined ? null : req.body.reminderMinutes;
   if (!title || title.length > 120) {
     return res.status(400).json({ error: 'Indiquez un titre de 120 caractères maximum.' });
+  }
+  if ((req.body?.description !== undefined && typeof req.body.description !== 'string') ||
+      description.length > 500) {
+    return res.status(400).json({ error: 'La description doit contenir au maximum 500 caractères.' });
   }
   if (!Number.isInteger(duration) || duration < 5 || duration > 1440) {
     return res.status(400).json({ error: 'Choisissez une durée entre 5 minutes et 24 heures.' });
@@ -11578,10 +11688,10 @@ app.post('/api/agenda/events', requireAuth, async (req, res) => {
   try {
     const id = randomUUID();
     await pool.query(
-      `INSERT INTO app_personal_events (id, owner_user_id, title, starts_at, duration_minutes, recurrence, reminder_minutes,
+      `INSERT INTO app_personal_events (id, owner_user_id, title, description, starts_at, duration_minutes, recurrence, reminder_minutes,
          recurrence_timezone, recurrence_start_date, recurrence_local_time, is_private)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE)`,
-      [id, req.authUser.id, title, startsAt.toISOString(), duration, recurrence, reminderMinutes,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, FALSE)`,
+      [id, req.authUser.id, title, description, startsAt.toISOString(), duration, recurrence, reminderMinutes,
         timeZone ?? null, timeZone && recurrence !== 'none' ? localStart[1] : null,
         timeZone && recurrence !== 'none' ? localStart[2] : null]
     );

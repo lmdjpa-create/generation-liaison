@@ -525,7 +525,7 @@ test('full senior home exposes meal responses and video calls even with a saved 
     assert.equal(await page.evaluate("document.querySelectorAll('#calendar-grid button[aria-current=\"date\"]').length"), 1);
     assert.notEqual(await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .today')).backgroundColor"),
       await page.evaluate("getComputedStyle(document.querySelector('#calendar-grid .calendar-day:not(.today):not(.outside)')).backgroundColor"));
-    await page.click('#calendar-grid .calendar-day:not(.today):not(.outside) > button');
+    await page.click('#calendar-grid .calendar-day:not(.today):not(.outside)');
     assert.equal(await page.evaluate("document.querySelector('#calendar-grid button[aria-current=\"date\"]').getAttribute('aria-pressed')"), 'false');
     assert.equal(await page.evaluate("document.querySelector('#calendar-selected-day').dataset.today"), 'false');
     await page.evaluate("switchScreen('settings')");
@@ -5824,6 +5824,7 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.activeElement.id"), 'personal-event-date-button');
   assert.equal(await page.evaluate("document.getElementById('personal-event-reminder').value"), '60');
   await page.evaluate("document.getElementById('personal-event-reminder').value = '120'");
+  await page.fill('#personal-event-description', 'Documents à apporter');
   assert.equal((await request(calendar, { user })).data.events.length, 0);
   assert.equal(await page.evaluate("document.getElementById('agenda-calendar-details').open"), false);
   await page.click('#personal-event-form button[type=submit]');
@@ -5831,11 +5832,13 @@ async function verifyPublicOutingSaved(t, role) {
   assert.equal(await page.evaluate("document.getElementById('personal-event-duration').value"), '60');
   await page.wait("document.getElementById('agenda-calendar-details').open && document.getElementById('calendar-selected-day').textContent.includes('Vide-grenier — Auch')", 30000);
   assert.match(await page.text('#calendar-selected-day'), /90 min/);
+  assert.match(await page.text('#calendar-selected-day'), /Documents à apporter/);
   const saved = (await request(calendar, { user })).data.events;
   assert.equal(saved.length, 1);
   assert.equal(saved[0].title, 'Vide-grenier — Auch');
   assert.equal(saved[0].scheduledAt, '2099-07-15T12:30:00.000Z');
   assert.equal(saved[0].durationMinutes, 90);
+  assert.equal(saved[0].description, 'Documents à apporter');
   assert.equal((await db.query('SELECT reminder_minutes FROM app_personal_events WHERE id = $1', [saved[0].id])).rows[0].reminder_minutes, 120);
   assert.equal((await request(calendar, { user: other })).data.events.length, 0);
   let expectedEvents = 1;
@@ -6359,11 +6362,17 @@ test('personal agenda events can be compared only after the linked owner accepts
   const day = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
   const path = `/api/planning/calendar?start=${day}&end=${new Date(Date.parse(day) + 2 * 86400000).toISOString().slice(0, 10)}`;
   const at = hour => `${day}T${hour}:00:00.000Z`;
-  const own = { title: 'Mon rendez-vous', start: at('10'), durationMinutes: 60 };
+  const own = { title: 'Mon rendez-vous', description: 'Documents à apporter', start: at('10'), durationMinutes: 60 };
+  assert.equal((await request('/api/agenda/events', {
+    user: aidant, body: { ...own, description: 'x'.repeat(501) }
+  })).status, 400);
+  assert.equal((await request('/api/agenda/events', {
+    user: aidant, body: { ...own, description: { text: 'invalide' } }
+  })).status, 400);
   assert.equal((await request('/api/agenda/events', { user: aidant, body: { ...own, title: ' ' } })).status, 400);
   assert.equal((await request('/api/agenda/events', { user: aidant, body: own })).status, 201);
   const seniorEvent = await request('/api/agenda/events', {
-    user: senior, body: { title: 'Médecin', start: at('10'), durationMinutes: 30 }
+    user: senior, body: { title: 'Médecin', description: 'Note privée', start: at('10'), durationMinutes: 30 }
   });
   assert.equal(seniorEvent.status, 201);
 
@@ -6381,6 +6390,8 @@ test('personal agenda events can be compared only after the linked owner accepts
 
   const compared = await request(path, { user: aidant });
   assert.deepEqual(compared.data.events.map(event => [event.kind, event.conflict]).sort(), [['personal', true], ['shared', true]]);
+  assert.equal(compared.data.events.find(event => event.kind === 'personal').description, own.description);
+  assert.equal(compared.data.events.find(event => event.kind === 'shared').description, undefined);
   assert.deepEqual((await request(path, { user: senior })).data.events.map(event => event.kind), ['personal']);
   const series = await request('/api/agenda/events', {
     user: senior, body: { title: 'Régulier', start: at('12'), durationMinutes: 30, recurrence: 'weekly' }
@@ -6994,8 +7005,21 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
       const outsider = await register('calendar-outsider@example.test', 'senior');
       const aidant = await register('calendar-aidant@example.test', 'aidant');
       const pro = await register('calendar-pro@example.test', 'senior');
+      const firstCoordinates = await request('/api/senior/home-address', { user: first, method: 'PUT', body: {
+        city: 'Lyon', address: '12 rue des Lilas', shareAddressAfterAcceptance: true
+      } });
+      const secondCoordinates = await request('/api/senior/home-address', { user: second, method: 'PUT', body: {
+        city: 'Nantes', address: '8 avenue du Parc', shareAddressAfterAcceptance: true
+      } });
+      assert.equal(firstCoordinates.status, 200);
+      assert.equal(secondCoordinates.status, 200);
+      assert.equal((await request('/api/senior/home-address', { user: aidant })).status, 403);
+      assert.equal((await request('/api/senior/home-address', { user: outsider, method: 'PUT', body: {
+        city: 'Lille', address: '', shareAddressAfterAcceptance: true
+      } })).status, 400);
       await db.query(`UPDATE app_users SET role = 'pro', verification_status = 'approved', verification_reviewed_at = CURRENT_TIMESTAMP
         WHERE id = $1`, [pro.user.id]);
+      assert.equal((await request('/api/senior/home-address', { user: pro })).status, 403);
       await db.query(`INSERT INTO app_aidant_senior_links (aidant_user_id, senior_profile_id, linked_by)
         VALUES ($1, $2, $1), ($1, $3, $1)`, [aidant.user.id, first.user.seniorId, second.user.seniorId]);
       const start = new Date(Date.now() + 5 * 86400000);
@@ -7063,6 +7087,7 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         const newTime = new Date(start.getTime() + 6 * 3600000);
         const route = `/api/directory/${pro.user.id}/bookings`;
         assert.equal((await request(route, { user: aidant, body: { start: newTime.toISOString() } })).status, 409);
+        assert.equal((await request(route, { user: outsider, body: { start: newTime.toISOString() } })).status, 400);
         assert.equal((await request(route, { user: aidant, seniorId: outsider.user.seniorId,
           body: { start: newTime.toISOString() } })).status, 403);
         const created = await request(route, { user: aidant, seniorId: second.user.seniorId,
@@ -7093,10 +7118,21 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
         const professionalProposal = professionalBookings.data.bookings.find(item => item.id === proposal.data.id);
         assert.equal(professionalProposal.createdByRole, 'pro');
         assert.equal(professionalProposal.seniorName, first.user.name);
+        assert.equal(professionalProposal.seniorCity, 'Lyon');
+        assert.equal(professionalProposal.seniorAddress, null);
+        const pendingCalendar = await request(path, { user: pro });
+        const pendingCalendarEvent = pendingCalendar.data.events.find(item => item.id === proposal.data.id);
+        assert.equal(pendingCalendarEvent.title, first.user.name);
+        assert.equal(pendingCalendarEvent.person, 'Lyon');
+        assert.equal(pendingCalendarEvent.homeAddress, null);
         const seniorBookings = await request('/api/directory/bookings', { user: first });
         const seniorProposal = seniorBookings.data.bookings.find(item => item.id === proposal.data.id);
         assert.equal(seniorProposal.createdByRole, 'pro');
         assert.equal(seniorProposal.status, 'pending');
+        const seniorCalendar = await request(path, { user: first });
+        const seniorCalendarEvent = seniorCalendar.data.events.find(item => item.id === proposal.data.id);
+        assert.equal(seniorCalendarEvent.person, null);
+        assert.equal(seniorCalendarEvent.homeAddress, null);
         const outsiderDecision = await request(`/api/directory/bookings/${proposal.data.id}`, {
           user: outsider, method: 'PATCH', body: { decision: 'confirmed' }
         });
@@ -7115,6 +7151,18 @@ test('calendar and conflicts isolate identified bookings and conservatively cove
           'SELECT status FROM app_directory_bookings WHERE id = $1', [proposal.data.id]
         );
         assert.equal(savedProposal.rows[0].status, 'confirmed');
+        const confirmedBookings = await request('/api/directory/bookings', { user: pro });
+        assert.equal(confirmedBookings.data.bookings.find(item => item.id === proposal.data.id).seniorAddress,
+          '12 rue des Lilas');
+        const confirmedCalendar = await request(path, { user: pro });
+        assert.equal(confirmedCalendar.data.events.find(item => item.id === proposal.data.id).homeAddress,
+          '12 rue des Lilas');
+        const consentRevoked = await request('/api/senior/home-address', { user: first, method: 'PUT', body: {
+          city: 'Lyon', address: '12 rue des Lilas', shareAddressAfterAcceptance: false
+        } });
+        assert.equal(consentRevoked.status, 200);
+        const revokedBookings = await request('/api/directory/bookings', { user: pro });
+        assert.equal(revokedBookings.data.bookings.find(item => item.id === proposal.data.id).seniorAddress, null);
         const proposalNotifications = await db.query(
           'SELECT user_id FROM app_notifications WHERE entity_id = $1', [proposal.data.id]
         );
@@ -7764,6 +7812,20 @@ test('directory radius filters exact distances before pagination', async () => {
   assert.deepEqual(monday.data.professionals.map(professional => professional.name).sort(), [
     'near@example.test', 'outside@example.test'
   ].sort());
+  const pendingProfessional = await register('pending-directory-search@example.test', 'pro');
+  assert.equal((await request('/api/directory/search', {
+    user: pendingProfessional, body: { q: 'Service test' }
+  })).status, 403);
+  await db.query("UPDATE app_users SET verification_status = 'approved' WHERE id = $1", [pendingProfessional.user.id]);
+  const professionalSearch = await request('/api/directory/search', {
+    user: pendingProfessional, body: { q: 'Service test' }
+  });
+  assert.equal(professionalSearch.status, 200);
+  assert.deepEqual(professionalSearch.data.professionals.map(professional => professional.name).sort(), [
+    'inside@example.test', 'near@example.test', 'outside@example.test'
+  ]);
+  assert.equal(professionalSearch.data.professionals.every(professional =>
+    professional.phone === undefined && professional.email === undefined && professional.address === undefined), true);
   for (const invalid of [
     { radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 },
     { availableDay: -1 }, { availableDay: 7 }, { availableDay: '1' }
