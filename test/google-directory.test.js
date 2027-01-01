@@ -23,21 +23,34 @@ test('Google Places search builds a location-biased request and marks results un
             displayName: { text: 'Salon Exemple' },
             formattedAddress: '10 rue Exemple, 69001 Lyon',
             nationalPhoneNumber: '04 00 00 00 00',
-            websiteUri: 'https://example.test'
+            websiteUri: 'https://example.test',
+            primaryTypeDisplayName: { text: 'Salon de coiffure' },
+            regularOpeningHours: { weekdayDescriptions: ['Monday: 9:00 AM–5:00 PM'] },
+            currentOpeningHours: { openNow: false },
+            businessStatus: 'OPERATIONAL',
+            googleMapsUri: 'https://maps.google.test/place-1'
           }]
         })
       };
-    }
+    },
+    languageCode: 'en'
   });
   assert.match(captured.url, /places:searchText/);
   assert.equal(captured.options.headers['X-Goog-Api-Key'], 'test-key');
   assert.equal(JSON.parse(captured.options.body).textQuery, 'coiffeur Lyon 69001');
   assert.equal(JSON.parse(captured.options.body).locationBias.circle.radius, 25000);
+  assert.equal(JSON.parse(captured.options.body).languageCode, 'en');
+  assert.match(captured.options.headers['X-Goog-FieldMask'], /places\.regularOpeningHours\.weekdayDescriptions/);
   assert.equal(places[0].source, 'google');
   assert.equal(places[0].verified, false);
   assert.equal(places[0].external, true);
+  assert.equal(places[0].activity, 'Salon de coiffure');
   assert.equal(places[0].phone, '04 00 00 00 00');
   assert.equal(places[0].website, 'https://example.test');
+  assert.deepEqual(places[0].openingHours, ['Monday: 9:00 AM–5:00 PM']);
+  assert.equal(places[0].openNow, false);
+  assert.equal(places[0].businessStatus, 'OPERATIONAL');
+  assert.equal(places[0].mapsUrl, 'https://maps.google.test/place-1');
 });
 
 test('Google Places search is skipped without a key', async () => {
@@ -51,12 +64,25 @@ test('Google Places search is skipped without a key', async () => {
 
 test('Google Places results are deduplicated with SIRENE and external results', () => {
   const merged = mergeExternalProfessionals([[
-    { name: 'Salon Exemple', address: '10 rue Exemple, 69001 Lyon', source: 'sirene' }
+    {
+      name: 'Salon Exemple', address: '10 rue Exemple, 69001 Lyon', source: 'sirene',
+      activity: 'coiffeur', activitySource: 'search', phone: null, openingHours: []
+    }
   ], [
-    { name: 'Salon Exemple', address: '10 rue Exemple, 69001 Lyon', source: 'google' },
+    {
+      name: 'Salon Exemple', address: '10 rue Exemple, 69001 Lyon', source: 'google',
+      activity: 'Salon de coiffure', activitySource: 'google',
+      phone: '04 00 00 00 00', openingHours: ['Monday: 9:00 AM–5:00 PM'],
+      mapsUrl: 'https://maps.google.test/place-1'
+    },
     { name: 'Autre Salon', address: '20 rue Autre, 69002 Lyon', source: 'google' }
   ]]);
   assert.equal(merged.length, 2);
   assert.equal(merged[0].source, 'sirene');
+  assert.equal(merged[0].activity, 'Salon de coiffure');
+  assert.equal(merged[0].phone, '04 00 00 00 00');
+  assert.deepEqual(merged[0].openingHours, ['Monday: 9:00 AM–5:00 PM']);
+  assert.equal(merged[0].mapsUrl, 'https://maps.google.test/place-1');
+  assert.deepEqual(merged[0].sources, ['sirene', 'google']);
   assert.equal(merged[1].source, 'google');
 });

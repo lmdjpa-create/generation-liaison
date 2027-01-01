@@ -1353,7 +1353,7 @@ test('director announcements require a current list and a nonempty confirmed sel
   assert.match(unavailable.element('establishment-announcement-status').textContent, /Actualisez/);
   const chosen = createDirectorSubmission('announcement');
   chosen.setRecipients(['resident', 'staff']);
-  chosen.setConfirmation(text => { assert.match(text, /2 personnes cochées.*24 heures/); return true; });
+  chosen.setConfirmation(text => { assert.match(text, /2 personnes cochées.*cinq jours/); return true; });
   const sending = chosen.submit();
   assert.deepEqual(JSON.parse(chosen.calls[0].options.body).recipientIds, ['resident', 'staff']);
   chosen.finish({ recipients: 2 });

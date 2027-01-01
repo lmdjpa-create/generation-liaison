@@ -2035,7 +2035,7 @@ test('English appointment invitations translate actions and read state without c
   assert.ok(requests.some(item => item.url === '/api/notifications/invite' && item.options?.method === 'PATCH'));
 });
 
-test('English announcements translate controls and preserve messages from staff', async () => {
+test('English announcements preserve message content without adding read controls', async () => {
   const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
   const app = setup('en');
   const node = () => ({
@@ -2048,6 +2048,7 @@ test('English announcements translate controls and preserve messages from staff'
   const element = id => elements[id] ||= node();
   const item = { id: 'notice', title: 'Votre réponse', message: 'Votre réponse',
     type: 'establishment_announcement', read: false, createdAt: '2026-01-01', remainingMs: 60000, expiresAt: '2026-01-02' };
+  element('admin-announcements').hidden = true;
   const context = {
     performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() {},
     window: app.window, connectedUser: { id: 'resident' }, announcementLoadId: 0,
@@ -2066,15 +2067,10 @@ test('English announcements translate controls and preserve messages from staff'
   vm.runInNewContext(page.slice(start, end), context);
   await context.chargerMessagesAdministration();
   const card = element('admin-announcements-list').children[0];
-  assert.equal(element('admin-announcements-summary').textContent, 'Messages from the team and the facility (1 unread)');
-  assert.equal(card.children[0].textContent, 'Your facility');
+  assert.equal(element('admin-announcements').hidden, false);
+  assert.equal(card.children.length, 2);
+  assert.equal(card.children[0].textContent, 'Votre réponse');
   assert.equal(card.children[1].textContent, 'Votre réponse');
-  assert.equal(card.children[2].textContent, 'Votre réponse');
-  assert.match(card.children[3].textContent, /Unread/);
-  assert.equal(card.children[5].textContent, 'Mark as read');
-  await card.children[5].listeners.click();
-  assert.equal(element('admin-announcements-summary').textContent, 'Messages from the team and the facility');
-  assert.match(element('admin-announcements-list').children[0].children[3].textContent, /Read/);
 });
 
 test('calendar labels show Paris time and translate controls without altering event details', () => {

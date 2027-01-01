@@ -1762,13 +1762,13 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   const selectedRows = await db.query('SELECT id, user_id, created_at FROM app_notifications WHERE title = $1', [selectedPayload.title]);
   assert.equal(selectedRows.rows.length, 1);
   assert.equal(selectedRows.rows[0].user_id, staff.user.id);
-  assert.equal(Date.parse(selected.data.expiresAt) - new Date(selectedRows.rows[0].created_at).getTime(), 24 * 60 * 60 * 1000);
+  assert.equal(Date.parse(selected.data.expiresAt) - new Date(selectedRows.rows[0].created_at).getTime(), 5 * 24 * 60 * 60 * 1000);
   assert.ok(!(await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === selectedPayload.title));
   const selectedId = selectedRows.rows[0].id;
   await request(`/api/announcements/${selectedId}`, { user: staff, method: 'PATCH', body: { read: true } });
   const selectedMessage = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
   assert.equal(selectedMessage.read, true);
-  assert.ok(selectedMessage.remainingMs > 0 && selectedMessage.remainingMs <= 24 * 60 * 60 * 1000);
+  assert.ok(selectedMessage.remainingMs > 0 && selectedMessage.remainingMs <= 5 * 24 * 60 * 60 * 1000);
 
   for (const [recipientIds, status] of [
     [undefined, 400], [[], 400], [['invalid'], 400], [staff.user.id, 400],
@@ -1781,16 +1781,18 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   }
   assert.equal((await request('/api/establishment/announcements', { user: director, body: { ...selectedPayload, audience: 'senior', title: 'Mauvaise catÃ©gorie' } })).status, 403);
 
-  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '23 hours 59 minutes 50 seconds' WHERE id = $1", [selectedId]);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '4 days 23 hours 59 minutes 50 seconds' WHERE id = $1", [selectedId]);
   const almostExpired = (await request('/api/announcements', { user: staff })).data.announcements.find(item => item.id === selectedId);
   assert.ok(almostExpired.remainingMs > 0 && almostExpired.remainingMs <= 10000);
-  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '24 hours' WHERE id = $1", [selectedId]);
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '5 days' WHERE id = $1", [selectedId]);
   assert.ok(!(await request('/api/announcements', { user: staff })).data.announcements.some(item => item.id === selectedId));
   assert.equal((await db.query('SELECT id FROM app_notifications WHERE id = $1', [selectedId])).rows.length, 1);
   await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '3 days' WHERE user_id = $1 AND notification_type = 'admin_announcement'", [senior.user.id]);
   assert.ok((await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === payload.title));
+  await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP - INTERVAL '6 days' WHERE user_id = $1 AND notification_type = 'admin_announcement'", [senior.user.id]);
+  assert.ok(!(await request('/api/announcements', { user: senior })).data.announcements.some(item => item.title === payload.title));
   await db.query("UPDATE app_notifications SET created_at = CURRENT_TIMESTAMP WHERE id = $1", [selectedId]);
-  for (const [type, count] of [['admin_announcement', 50], ['establishment_announcement', 51]]) {
+  for (const [type, count] of [['admin_announcement', 51], ['establishment_announcement', 51]]) {
     await db.query(
       `INSERT INTO app_notifications (id, user_id, notification_type, title, message)
        SELECT id, $2, $3, 'Nombreux messages', 'Information' FROM unnest($1::uuid[]) AS id`,
@@ -1799,7 +1801,7 @@ test('announcements are authorized, role-targeted and confined to the directorâ€
   }
   const crowded = (await request('/api/announcements', { user: staff })).data.announcements;
   assert.ok(crowded.some(item => item.id === selectedId && item.read));
-  assert.equal(crowded.filter(item => item.type === 'admin_announcement').length, 50);
+  assert.ok(crowded.filter(item => item.type === 'admin_announcement').length >= 51);
   assert.ok(crowded.filter(item => item.type === 'establishment_announcement').length > 50);
 });
 
@@ -7666,6 +7668,12 @@ test('directory radius filters exact distances before pagination', async () => {
     await db.query(
       `UPDATE app_users SET role = 'pro', verification_status = 'approved',
          directory_listed = TRUE, directory_activity = 'Service test',
+         directory_description = 'PrÃ©sentation publique',
+         profile_photo_url = 'https://example.test/profil.jpg',
+         appointment_duration_minutes = 45,
+         appointment_timezone = 'Europe/Paris',
+         appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb,
+         service_radius_km = 30,
          google_calendar_refresh_token = 'test', home_latitude = 0, home_longitude = $2
        WHERE id = $1`,
       [account.user.id, longitude]
@@ -7674,7 +7682,19 @@ test('directory radius filters exact distances before pagination', async () => {
   const body = { q: 'Service test', latitude: 0, longitude: 0, radiusKm: 10, limit: 1 };
   const first = await request('/api/directory/search', { user: searcher, body });
   assert.equal(first.status, 200);
-  assert.equal(first.data.professionals[0].name, 'near@example.test');
+  const nearest = first.data.professionals[0];
+  assert.equal(nearest.name, 'near@example.test');
+  assert.equal(nearest.description, 'PrÃ©sentation publique');
+  assert.equal(nearest.photoUrl, 'https://example.test/profil.jpg');
+  assert.equal(nearest.distanceKm, 4);
+  assert.equal(nearest.serviceRadiusKm, 30);
+  assert.equal(nearest.durationMinutes, 45);
+  assert.equal(nearest.timeZone, 'Europe/Paris');
+  assert.deepEqual(nearest.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
+  assert.equal(nearest.verificationStatus, 'approved');
+  assert.equal(nearest.email, undefined);
+  assert.equal(nearest.phone, undefined);
+  assert.equal(nearest.address, undefined);
   assert.equal(first.data.hasMore, true);
   const second = await request('/api/directory/search', {
     user: searcher, body: { ...body, offset: first.data.nextOffset }
@@ -7686,6 +7706,38 @@ test('directory radius filters exact distances before pagination', async () => {
   for (const invalid of [{ radiusKm: 10 }, { ...body, radiusKm: 0 }, { ...body, radiusKm: 501 }]) {
     assert.equal((await request('/api/directory/search', { user: searcher, body: invalid })).status, 400);
   }
+});
+
+test('pending directory profiles expose opted-in public details without login email', async () => {
+  const searcher = await register('pending-directory-searcher@example.test', 'senior');
+  const account = await register('pending-directory-pro@example.test', 'aidant');
+  await db.query(
+    `UPDATE app_users SET role = 'pro', verification_status = 'pending',
+       directory_listed = TRUE, directory_activity = 'Service externe unique',
+       directory_description = 'PrÃ©sentation publique en attente',
+       profile_photo_url = 'https://example.test/pending-pro.jpg',
+       service_radius_km = 25, appointment_duration_minutes = 45,
+       appointment_timezone = 'Europe/Paris',
+       appointment_weekly_hours = '[{"dayOfWeek":1,"startTime":"09:00","endTime":"17:00"}]'::jsonb
+     WHERE id = $1`,
+    [account.user.id]
+  );
+  const result = await request('/api/directory/search', {
+    user: searcher, body: { q: 'Service externe unique' }
+  });
+  assert.equal(result.status, 200);
+  const pending = result.data.professionals.find(professional => professional.id === account.user.id);
+  assert.equal(pending.external, true);
+  assert.equal(pending.verified, false);
+  assert.equal(pending.verificationStatus, 'pending');
+  assert.equal(pending.description, 'PrÃ©sentation publique en attente');
+  assert.equal(pending.photoUrl, 'https://example.test/pending-pro.jpg');
+  assert.equal(pending.serviceRadiusKm, 25);
+  assert.equal(pending.durationMinutes, 45);
+  assert.equal(pending.timeZone, 'Europe/Paris');
+  assert.deepEqual(pending.weeklyAvailability, [{ dayOfWeek: 1, startTime: '09:00', endTime: '17:00' }]);
+  assert.equal(pending.email, undefined);
+  assert.equal(pending.phone, null);
 });
 
 test('public directory searches metropolitan arrondissements and respects explicit postcodes', async () => {
@@ -7700,6 +7752,7 @@ test('public directory searches metropolitan arrondissements and respects explic
       }
       calls.push(new URL(url));
       return new Response(JSON.stringify({ results: [{ nom_complet: 'Entreprise', siren: '123',
+        libelle_activite_principale: 'Coiffure',
         matching_etablissements: [{ etat_administratif: 'A', siret: '123456' }] }] }));
     };
     for (const [communeCode, postalCode, prefix, first, last] of [
@@ -7711,7 +7764,9 @@ test('public directory searches metropolitan arrondissements and respects explic
       const all = await request('/api/directory/search', { user: searcher, body: { ...body, postalCodeProvided: false } });
       assert.equal(all.status, 200);
       assert.equal(all.data.publicDirectoryStatus, 'available');
-      assert.ok(all.data.professionals.some(p => p.id === 'sirene-123456'));
+      const publicProfessional = all.data.professionals.find(p => p.id === 'sirene-123456');
+      assert.equal(publicProfessional.activity, 'Coiffure');
+      assert.equal(publicProfessional.source, 'sirene');
       const codes = calls.at(-1).searchParams.get('code_commune').split(',');
       assert.ok(codes.includes(communeCode));
       assert.ok(codes.includes(`${prefix}${first}`));

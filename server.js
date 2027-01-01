@@ -2475,7 +2475,7 @@ app.post('/api/establishment/announcements', requireAuth, async (req, res) => {
     client = await pool.connect();
     await client.query('BEGIN');
     const owner = await client.query(
-      `SELECT id, CURRENT_TIMESTAMP + INTERVAL '24 hours' AS expires_at FROM app_users WHERE id = $1 AND role = 'establishment'
+      `SELECT id, CURRENT_TIMESTAMP + INTERVAL '5 days' AS expires_at FROM app_users WHERE id = $1 AND role = 'establishment'
        AND is_active = TRUE AND establishment_subscription_active = TRUE FOR UPDATE`,
       [req.authUser.id]
     );
@@ -2520,18 +2520,18 @@ app.get('/api/announcements', requireAuth, async (req, res) => {
       `WITH visible_announcements AS (
          (SELECT id, title, message, notification_type, read_at, created_at
           FROM app_notifications WHERE user_id = $1 AND notification_type = 'admin_announcement'
-          ORDER BY (read_at IS NULL) DESC, created_at DESC LIMIT 50)
+            AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 days'
+         )
          UNION ALL
          SELECT id, title, message, notification_type, read_at, created_at
          FROM app_notifications WHERE user_id = $1 AND notification_type = 'establishment_announcement'
-           AND created_at > CURRENT_TIMESTAMP - INTERVAL '24 hours'
+           AND created_at > CURRENT_TIMESTAMP - INTERVAL '5 days'
        )
        SELECT id, title, message, notification_type, read_at, created_at,
-          CASE WHEN notification_type = 'establishment_announcement' THEN created_at + INTERVAL '24 hours' END AS expires_at,
-          CASE WHEN notification_type = 'establishment_announcement'
-            THEN (EXTRACT(EPOCH FROM (created_at + INTERVAL '24 hours' - CURRENT_TIMESTAMP)) * 1000)::double precision END AS remaining_ms
+          created_at + INTERVAL '5 days' AS expires_at,
+          (EXTRACT(EPOCH FROM (created_at + INTERVAL '5 days' - CURRENT_TIMESTAMP)) * 1000)::double precision AS remaining_ms
        FROM visible_announcements
-       ORDER BY (read_at IS NULL) DESC, created_at DESC`,
+       ORDER BY created_at DESC`,
       [req.authUser.id]
     );
     res.set('Cache-Control', 'private, no-store');
@@ -6935,7 +6935,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
   try {
     const { rows } = await pool.query(
       `WITH matches AS (
-       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km, created_at,
+       SELECT id, name, directory_activity, directory_description, profile_photo_url, service_radius_km,
+              appointment_duration_minutes, appointment_timezone, appointment_weekly_hours, created_at,
               CASE WHEN $2::double precision IS NULL THEN NULL ELSE
                 6371 * 2 * asin(sqrt(LEAST(1,
                   power(sin(radians(home_latitude - $2) / 2), 2) +
@@ -7014,18 +7015,32 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
     }
     if (offset === 0) {
       const { rows: pending } = await pool.query(
-        `SELECT id, name, email, directory_activity
+        `SELECT id, name, verification_status, directory_activity, directory_description, profile_photo_url,
+                service_radius_km, appointment_duration_minutes, appointment_timezone,
+                appointment_weekly_hours
          FROM app_users
-         WHERE role = 'pro' AND is_active = TRUE AND verification_status <> 'approved'
+         WHERE role = 'pro' AND is_active = TRUE AND verification_status = 'pending'
            AND directory_listed = TRUE AND COALESCE(directory_activity, '') <> ''
            AND ($1 = '' OR name ILIKE '%' || $1 || '%' OR directory_activity ILIKE '%' || $1 || '%')
          ORDER BY name ASC LIMIT 30`,
         [query]
       );
       externalProfessionals.push(...pending.map(row => ({
-        id: row.id, name: row.name, activity: row.directory_activity, description: null,
-        photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
-        phone: null, email: row.email, address: null, distanceKm: null
+        id: row.id,
+        name: row.name,
+        activity: row.directory_activity,
+        description: row.directory_description,
+        photoUrl: row.profile_photo_url || null,
+        serviceRadiusKm: row.service_radius_km,
+        durationMinutes: row.appointment_duration_minutes,
+        timeZone: row.appointment_timezone,
+        weeklyAvailability: normalizeWeeklyAvailability(row.appointment_weekly_hours || []),
+        verificationStatus: row.verification_status,
+        verified: false,
+        external: true,
+        phone: null,
+        address: null,
+        distanceKm: null
       })));
     }
     if (offset === 0 && query && (/^\d{5}$/.test(searchPostalCode) || /^[0-9AB]{5}$/i.test(searchCommuneCode))) {
@@ -7056,8 +7071,13 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
             place: (company.matching_etablissements || []).find(item => item.etat_administratif === 'A')
           })).filter(item => item.place);
         externalProfessionals.push(...found.map(({ company, place }) => {
+            const declaredActivity = typeof company.libelle_activite_principale === 'string'
+              ? company.libelle_activite_principale.trim() : '';
             return {
-              id: `sirene-${place.siret || company.siren}`, name: company.nom_complet, activity: query,
+              id: `sirene-${place.siret || company.siren}`, name: company.nom_complet,
+              activity: declaredActivity || query,
+              activitySource: declaredActivity ? 'sirene' : 'search',
+              source: 'sirene',
               description: null, photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
               phone: null, email: null,
               address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal, place.libelle_commune].filter(Boolean).join(' ') || null,
@@ -7079,7 +7099,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
           postalCode: searchPostalCode,
           latitude,
           longitude,
-          radiusKm: radiusKm || 30
+          radiusKm: radiusKm || 30,
+          languageCode: req.body?.languageCode === 'en' ? 'en' : 'fr'
         });
         externalProfessionals = mergeExternalProfessionals([externalProfessionals, googleResults]);
         publicDirectoryStatus = 'available';
@@ -7097,6 +7118,10 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         description: row.directory_description,
         photoUrl: row.profile_photo_url || null,
         serviceRadiusKm: row.service_radius_km,
+        durationMinutes: row.appointment_duration_minutes,
+        timeZone: row.appointment_timezone,
+        weeklyAvailability: normalizeWeeklyAvailability(row.appointment_weekly_hours || []),
+        verificationStatus: 'approved',
         verified: true,
         distanceKm: row.distance_km
       })), ...externalProfessionals],

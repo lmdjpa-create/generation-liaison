@@ -1663,12 +1663,10 @@
 </section>
 
 <section id="admin-announcements" class="form-card" hidden aria-label="Messages de l’équipe et de l’établissement">
-    <details id="admin-announcements-details">
-        <summary id="admin-announcements-summary">Messages de l’équipe et de l’établissement</summary>
-        <button type="button" onclick="chargerMessagesAdministration()">Actualiser</button>
-        <p id="admin-announcements-status" role="status" aria-live="polite"></p>
-        <div id="admin-announcements-list" role="region" aria-label="Messages de l’équipe et de l’établissement" tabindex="0"></div>
-    </details>
+    <h3>Messages de l’équipe et de l’établissement</h3>
+    <button type="button" onclick="chargerMessagesAdministration()">Actualiser</button>
+    <p id="admin-announcements-status" role="status" aria-live="polite"></p>
+    <div id="admin-announcements-list" role="region" aria-label="Messages de l’équipe et de l’établissement" tabindex="0"></div>
 </section>
 
 <!-- 📱 1. INTERFACE SÉNIOR (Avec Authentification) -->
@@ -2172,6 +2170,7 @@
           </details>
         </section>
         <button type="button" id="senior-more-button" class="action-tile senior-action-tile" onclick="switchScreen('more')"><span class="tile-icon" aria-hidden="true" style="background:#e8f1fb;">&#10133;</span>Proche : messages, contacts, jeux, album et journal</button>
+        <button type="button" id="senior-directory-shortcut" class="action-tile senior-action-tile" onclick="switchScreen('directory')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Trouver un professionnel</button>
         <button type="button" id="senior-pro-button" class="action-tile senior-action-tile" onclick="switchScreen('senior-pro')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">&#129658;</span>Pro : services, interventions, équipe, historique et tâches</button>
         <section class="form-card emergency-call-card" aria-labelledby="emergency-call-heading">
           <details id="emergency-call-details">
@@ -2789,7 +2788,7 @@
     </section>
     <section class="form-card" id="establishment-announcement-panel" hidden>
         <h3>Messages de l’équipe et de l’établissement</h3>
-        <p>Choisissez les personnes qui recevront le message parmi les résidents et soignants actifs rattachés à votre établissement. Il apparaît dans l’encart de leur profil pendant 24 heures après l’envoi, même s’il est marqué comme lu. Les simples contacts du répertoire ne sont pas inclus.</p>
+        <p>Choisissez les personnes qui recevront le message parmi les résidents et soignants actifs rattachés à votre établissement. Le message s’affiche directement dans l’encart des comptes destinataires pendant cinq jours. Les simples contacts du répertoire ne sont pas inclus.</p>
         <form id="establishment-announcement-form" class="form-grid">
             <label for="establishment-announcement-audience">Sélection rapide des destinataires</label>
             <select id="establishment-announcement-audience">
@@ -2808,7 +2807,7 @@
             <input id="establishment-announcement-title" maxlength="160" required>
             <label for="establishment-announcement-message">Message</label>
             <textarea id="establishment-announcement-message" maxlength="500" required></textarea>
-            <button type="submit">Envoyer le message pour 24 heures</button>
+            <button type="submit">Envoyer le message pendant cinq jours</button>
             <p id="establishment-announcement-status" role="status" aria-live="polite"></p>
         </form>
     </section>
@@ -3217,6 +3216,7 @@
           </details>
         </section>
         <button type="button" id="aidant-news-shortcut" class="action-tile" hidden onclick="ouvrirRaccourciAidant('aidant-checkins-details')"><span class="tile-icon guardian-shortcut-icon" aria-hidden="true" style="background:#e6f4ee;">💚</span>Nouvelles partagées</button>
+        <button type="button" id="aidant-directory-shortcut" class="action-tile" onclick="switchScreen('directory')"><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🩺</span>Trouver un professionnel</button>
     </div>
     <section class="form-card" id="aidant-respite">
       <details class="senior-disclosure">
@@ -4571,7 +4571,7 @@
     </div>
     <p id="directory-senior-context" class="helper-text" hidden></p>
     <section class="form-card">
-      <details class="senior-tab-disclosure">
+      <details class="senior-tab-disclosure" id="directory-search-details" open>
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🔎</span>Chercher un professionnel</summary>
     <form id="directory-search-form" class="form-grid">
         <label for="directory-search-query">Nom, activité ou service</label>
@@ -7263,10 +7263,9 @@
             return;
         }
         if (user.role === 'senior') void reconcilePendingAndroidLostPersonGrant();
-        document.getElementById('admin-announcements').hidden = false;
+        document.getElementById('admin-announcements').hidden = true;
         if (staffAccessManager) {
             announcementLoadId++;
-            document.getElementById('admin-announcements').hidden = true;
             document.getElementById('admin-announcements-list').replaceChildren();
         } else {
             void chargerMessagesAdministration();
@@ -13204,7 +13203,11 @@
             if (!params) return;
             const result = await planningRequest('/api/directory/search', {
                 method: 'POST',
-                body: { ...params, offset }
+                body: {
+                    ...params,
+                    offset,
+                    languageCode: window.generationLiaisonLocale() === 'en-US' ? 'en' : 'fr'
+                }
             });
             if (loadId !== directoryLoadId) return;
             let verified;
@@ -13336,13 +13339,47 @@
         const heading = document.createElement('div');
         heading.className = 'visit-heading';
         heading.append(makeTextElement('strong', professional.name));
-        heading.append(professional.external
-            ? makeTextElement('span', window.generationLiaisonTranslate('Non vérifié'), 'visit-status')
-            : makeTextElement('span', window.generationLiaisonTranslate('✓ Dossier vérifié'), 'visit-status done'));
+        const isVerified = professional.verified === true || shared;
+        const isPending = professional.verificationStatus === 'pending';
+        const verificationLabel = isPending
+            ? 'Compte professionnel en attente de validation'
+            : isVerified ? '✓ Compte professionnel validé' : 'Fiche externe non vérifiée';
+        heading.append(makeTextElement('span', window.generationLiaisonTranslate(verificationLabel),
+            isVerified ? 'visit-status done' : 'visit-status'));
         avatarWrap.append(heading);
         card.append(avatarWrap);
         card.append(makeTextElement('p', professional.activity, 'visit-kind'));
         if (professional.external) {
+            const sources = new Set([
+                ...(Array.isArray(professional.sources) ? professional.sources : []),
+                professional.source
+            ].filter(Boolean));
+            if (professional.description) card.append(makeTextElement('p', professional.description, 'helper-text'));
+            if (Number.isInteger(professional.serviceRadiusKm)) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Rayon d’intervention déclaré (non vérifié) : {radius} km.'
+                ).replace('{radius}', () => professional.serviceRadiusKm), 'helper-text'));
+            }
+            const weeklyAvailability = Array.isArray(professional.weeklyAvailability) ? professional.weeklyAvailability : [];
+            if (weeklyAvailability.length) {
+                const weekday = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+                    weekday: 'long',
+                    timeZone: 'UTC'
+                });
+                const hours = weeklyAvailability.map(window =>
+                    `${weekday.format(new Date(Date.UTC(2024, 0, 7 + window.dayOfWeek)))} ${window.startTime}–${window.endTime}`
+                ).join(', ');
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Disponibilités indiquées (non vérifiées) : {hours} ({timeZone}).'
+                ).replace('{hours}', () => hours)
+                    .replace('{timeZone}', () => professional.timeZone ||
+                        window.generationLiaisonTranslate('Fuseau horaire non renseigné')), 'helper-text'));
+            }
+            if (Number.isInteger(professional.durationMinutes)) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Durée indiquée (non vérifiée) : {duration} min.'
+                ).replace('{duration}', () => professional.durationMinutes), 'helper-text'));
+            }
             if (professional.phone) {
                 const phoneLink = makeTextElement('a', `📞 ${professional.phone}`);
                 phoneLink.href = `tel:${professional.phone.replace(/[^\d+]/g, '')}`;
@@ -13358,8 +13395,53 @@
                 card.append(mailLine);
             }
             if (professional.address) card.append(makeTextElement('p', `📍 ${professional.address}`, 'helper-text'));
-            if (professional.source === 'google') {
+            if (sources.has('sirene')) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                    'Source publique : Annuaire des entreprises (SIRENE). Ces données ne vérifient pas les prestations.'
+                ), 'helper-text'));
+            }
+            if (sources.has('google')) {
                 card.append(makeTextElement('p', window.generationLiaisonTranslate('Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.'), 'helper-text'));
+                if (professional.openingHours?.length) {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Horaires habituels indiqués par Google :'), 'helper-text'));
+                    const hoursList = document.createElement('ul');
+                    hoursList.className = 'helper-text';
+                    for (const hours of professional.openingHours) {
+                        hoursList.append(makeTextElement('li', hours));
+                    }
+                    card.append(hoursList);
+                } else {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate('Horaires non fournis par Google.'), 'helper-text'));
+                }
+                if (typeof professional.openNow === 'boolean') {
+                    card.append(makeTextElement('p', window.generationLiaisonTranslate(
+                        professional.openNow
+                            ? 'Google indique que l’établissement est actuellement ouvert.'
+                            : 'Google indique que l’établissement est actuellement fermé.'
+                    ), 'helper-text'));
+                }
+                const status = {
+                    OPERATIONAL: 'Google signale que l’établissement est opérationnel.',
+                    CLOSED_TEMPORARILY: 'Google signale une fermeture temporaire.',
+                    CLOSED_PERMANENTLY: 'Google signale une fermeture définitive.'
+                }[professional.businessStatus];
+                if (status) card.append(makeTextElement('p', window.generationLiaisonTranslate(status), 'helper-text'));
+                let mapsHref = null;
+                try {
+                    const mapsUrl = new URL(professional.mapsUrl);
+                    if (mapsUrl.protocol === 'https:') mapsHref = mapsUrl.href;
+                } catch {
+                    mapsHref = null;
+                }
+                if (mapsHref) {
+                    const mapsLink = makeTextElement('a', window.generationLiaisonTranslate('Voir la fiche sur Google Maps'));
+                    mapsLink.href = mapsHref;
+                    mapsLink.target = '_blank';
+                    mapsLink.rel = 'noopener noreferrer';
+                    const mapsLine = document.createElement('p');
+                    mapsLine.append(mapsLink);
+                    card.append(mapsLine);
+                }
             }
             if (professional.website) {
                 const websiteLink = makeTextElement('a', window.generationLiaisonTranslate('Voir le site de cette entreprise'));
@@ -13370,15 +13452,50 @@
                 websiteLine.append(websiteLink);
                 card.append(websiteLine);
             }
-            card.append(makeTextElement('p', window.generationLiaisonTranslate('Intervenant non vérifié par Génération Liaison : la réservation en ligne n’est pas disponible. Contactez-le directement.'), 'helper-text'));
+            const contactNotice = isPending
+                ? 'Compte professionnel en attente de validation : réservation en ligne indisponible avant validation.'
+                : professional.phone || professional.email || professional.website
+                    ? 'Profil externe non vérifié : réservation en ligne indisponible. Utilisez uniquement les coordonnées publiques affichées.'
+                    : 'Profil externe non vérifié : réservation en ligne indisponible.';
+            card.append(makeTextElement('p', window.generationLiaisonTranslate(contactNotice), 'helper-text'));
             return card;
         }
-        if (professional.description) card.append(makeTextElement('p', professional.description, 'helper-text'));
-        if (Number.isInteger(professional.distanceKm)) {
-            card.append(makeTextElement('p', window.generationLiaisonTranslate(
-                'À environ {distance} km · rayon indiqué : {radius} km.'
-            ).replace('{distance}', professional.distanceKm)
-                .replace('{radius}', professional.serviceRadiusKm), 'helper-text'));
+        if (!professional.photoUrl) card.append(makeTextElement('p', window.generationLiaisonTranslate('Photo non renseignée.'), 'helper-text'));
+        card.append(makeTextElement('p', professional.description ||
+            window.generationLiaisonTranslate('Présentation publique non renseignée.'), 'helper-text'));
+        if (Number.isInteger(professional.serviceRadiusKm)) {
+            const serviceArea = Number.isInteger(professional.distanceKm)
+                ? window.generationLiaisonTranslate('À environ {distance} km · rayon indiqué : {radius} km.')
+                    .replace('{distance}', () => professional.distanceKm)
+                    .replace('{radius}', () => professional.serviceRadiusKm)
+                : window.generationLiaisonTranslate('Rayon d’intervention indiqué : {radius} km.')
+                    .replace('{radius}', () => professional.serviceRadiusKm);
+            card.append(makeTextElement('p', serviceArea, 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Zone d’intervention non renseignée.'), 'helper-text'));
+        }
+        const weeklyAvailability = Array.isArray(professional.weeklyAvailability) ? professional.weeklyAvailability : [];
+        if (weeklyAvailability.length) {
+            const weekday = new Intl.DateTimeFormat(window.generationLiaisonLocale(), {
+                weekday: 'long',
+                timeZone: 'UTC'
+            });
+            const hours = weeklyAvailability.map(window =>
+                `${weekday.format(new Date(Date.UTC(2024, 0, 7 + window.dayOfWeek)))} ${window.startTime}–${window.endTime}`
+            ).join(', ');
+            const schedule = window.generationLiaisonTranslate('Disponibilités habituelles : {hours} ({timeZone}).')
+                .replace('{hours}', () => hours)
+                .replace('{timeZone}', () => professional.timeZone ||
+                    window.generationLiaisonTranslate('Fuseau horaire non renseigné'));
+            card.append(makeTextElement('p', schedule, 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Disponibilités non renseignées.'), 'helper-text'));
+        }
+        if (Number.isInteger(professional.durationMinutes)) {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Durée d’un rendez-vous : {duration} min.')
+                .replace('{duration}', () => professional.durationMinutes), 'helper-text'));
+        } else {
+            card.append(makeTextElement('p', window.generationLiaisonTranslate('Durée d’un rendez-vous non renseignée.'), 'helper-text'));
         }
         card.append(boutonAnnuairePartage(professional.id, shared));
 
@@ -14499,112 +14616,48 @@
         let state = chargerMessagesAdministration.expiryState;
         if (!state || state.userId !== userId || state.role !== role || state.authorization !== authorization) {
             state?.timers.forEach(clearTimeout);
-            state = { userId, role, authorization, timers: new Set(), opened: new Set() };
+            state = { userId, role, authorization, timers: new Set() };
             chargerMessagesAdministration.expiryState = state;
         }
+        const panel = document.getElementById('admin-announcements');
         const list = document.getElementById('admin-announcements-list');
         const status = document.getElementById('admin-announcements-status');
         try {
             const result = await seniorLinksRequest('/api/announcements');
             if (!isCurrentSession()) return;
             if (!Array.isArray(result.announcements) || result.announcements.some(item =>
-                item.type === 'establishment_announcement' &&
-                (!Number.isFinite(item.remainingMs) || !Number.isFinite(Date.parse(item.expiresAt))))) {
-                throw new Error('Réponse des messages de l’établissement invalide.');
+                !Number.isFinite(item.remainingMs) || !Number.isFinite(Date.parse(item.expiresAt)))) {
+                throw new Error('Réponse des messages invalide.');
             }
             const receivedAt = performance.now();
-            let visibleItems = result.announcements.filter(item => item.type !== 'establishment_announcement' || item.remainingMs > 0);
+            let visibleItems = result.announcements.filter(item => item.remainingMs > 0);
             state.timers.forEach(clearTimeout);
             state.timers.clear();
-            state.opened = new Set(Array.from(state.opened).filter(id => visibleItems.some(item => item.id === id)));
             list.replaceChildren();
             status.textContent = '';
-            let renderedStatus = '';
-            const updateSummary = () => {
-                const unread = visibleItems.filter(item => !item.read).length;
-                document.getElementById('admin-announcements-summary').textContent = unread
-                    ? window.generationLiaisonTranslate('Messages de l’équipe et de l’établissement ({count} non lu(s))').replace('{count}', unread)
-                    : window.generationLiaisonTranslate('Messages de l’équipe et de l’établissement');
-                const nextStatus = visibleItems.length ? '' : window.generationLiaisonTranslate('Aucun message pour le moment.');
-                if (status.textContent === renderedStatus) status.textContent = nextStatus;
-                renderedStatus = nextStatus;
-            };
-            updateSummary();
+            panel.hidden = visibleItems.length === 0;
             visibleItems.forEach(item => {
                 const card = document.createElement('article');
-                card.className = `notification-card${item.read ? '' : ' unread'}`;
-                card.append(makeTextElement('small', window.generationLiaisonTranslate(item.type === 'establishment_announcement' ? 'Votre établissement' : 'Administration'), 'helper-text'));
+                card.className = 'notification-card';
                 card.append(makeTextElement('strong', item.title));
                 const message = makeTextElement('p', item.message);
                 message.style.whiteSpace = 'pre-wrap';
-                card.append(message, makeTextElement('small', `${formatDateTime(item.createdAt)} · ${window.generationLiaisonTranslate(item.read ? 'Lu' : 'Non lu')}`, 'helper-text'));
-                if (item.type === 'establishment_announcement') {
-                    card.append(makeTextElement('small', window.generationLiaisonTranslate('Affiché jusqu’au {date}')
-                        .replace('{date}', () => formatDateTime(item.expiresAt)), 'helper-text'));
-                    if (!state.opened.has(item.id)) {
-                        document.getElementById('admin-announcements-details').open = true;
-                        state.opened.add(item.id);
-                    }
-                    const timer = setTimeout(() => {
-                        state.timers.delete(timer);
-                        if (!sameAccount() || card.parentNode !== list) return;
-                        card.remove();
-                        visibleItems = visibleItems.filter(current => current.id !== item.id);
-                        updateSummary();
-                    }, Math.max(0, item.remainingMs - (performance.now() - receivedAt)));
-                    state.timers.add(timer);
-                }
-                if (!item.read) {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.textContent = window.generationLiaisonTranslate('Marquer comme lu');
-                    button.addEventListener('click', async () => {
-                        if (!isCurrentSession()) return;
-                        button.disabled = true;
-                        try {
-                            await seniorLinksRequest(`/api/announcements/${encodeURIComponent(item.id)}`, {
-                                method: 'PATCH', body: { read: true }
-                            });
-                            if (isCurrentSession()) await chargerMessagesAdministration();
-                        } catch (error) {
-                            if (!isCurrentSession()) {
-                                console.error('Lecture de message administratif devenue obsolète :', error);
-                                return;
-                            }
-                            status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de marquer le message comme lu.');
-                            button.disabled = false;
-                        }
-                    });
-                    card.append(button);
-                } else {
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.textContent = window.generationLiaisonTranslate('Effacer ce message');
-                    button.addEventListener('click', async () => {
-                        if (button.disabled || !isCurrentSession()) return;
-                        if (!confirm(window.generationLiaisonTranslate('Effacer ce message de votre compte ?'))) return;
-                        if (!isCurrentSession()) return;
-                        button.disabled = true;
-                        try {
-                            await seniorLinksRequest(`/api/announcements/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
-                            if (isCurrentSession()) await chargerMessagesAdministration();
-                        } catch (error) {
-                            if (isCurrentSession()) {
-                                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible d’effacer ce message.');
-                                button.disabled = false;
-                            } else {
-                                console.error('Suppression de message administratif devenue obsolète :', error);
-                            }
-                        }
-                    });
-                    card.append(button);
-                }
+                card.append(message);
+                const timer = setTimeout(() => {
+                    state.timers.delete(timer);
+                    if (!sameAccount() || card.parentNode !== list) return;
+                    card.remove();
+                    visibleItems = visibleItems.filter(current => current.id !== item.id);
+                    panel.hidden = visibleItems.length === 0;
+                }, Math.max(0, item.remainingMs - (performance.now() - receivedAt)));
+                state.timers.add(timer);
                 list.append(card);
             });
             return { ...result, announcements: visibleItems };
         } catch (error) {
             if (isCurrentSession()) {
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de charger les messages de l’administration.');
+                panel.hidden = false;
             } else {
                 console.error('Chargement des messages administratifs devenu obsolète :', error);
             }
@@ -20686,7 +20739,7 @@
             status.textContent = window.generationLiaisonTranslate('Renseignez un titre et un message.');
             return;
         }
-        if (!confirm(window.generationLiaisonTranslate('Envoyer ce message aux {count} personnes cochées ? Il sera affiché pendant 24 heures.')
+        if (!confirm(window.generationLiaisonTranslate('Envoyer ce message aux {count} personnes cochées ? Il sera affiché pendant cinq jours.')
             .replace('{count}', recipientIds.length))) return;
         if (!session.current()) return;
         establishmentAnnouncementSends.add(session.headers.Authorization);
@@ -22526,7 +22579,6 @@
         chargerMessagesAdministration.expiryState?.timers.forEach(clearTimeout);
         chargerMessagesAdministration.expiryState = null;
         document.getElementById('admin-announcements').hidden = true;
-        document.getElementById('admin-announcements-details').open = false;
         document.getElementById('admin-announcements-list').replaceChildren();
         document.getElementById('admin-announcements-status').textContent = '';
         document.getElementById('establishment-announcement-form').reset();
@@ -24137,7 +24189,7 @@
                 const announcements = await chargerMessagesAdministration();
                 if (!isCurrentUser()) return;
                 if (announcements?.announcements.some(item => item.id === id)) {
-                    document.getElementById('admin-announcements-details').open = true;
+                    document.getElementById('admin-announcements').hidden = false;
                     document.getElementById('admin-announcements').scrollIntoView({ behavior: globalThis.generationLiaisonScrollBehavior?.() ?? 'smooth' });
                     pendingNotificationId = '';
                     clearNotificationLink();
