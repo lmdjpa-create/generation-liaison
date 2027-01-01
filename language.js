@@ -1024,6 +1024,7 @@
     'Source publique : Google Places. Ce résultat n’est pas vérifié par Génération Liaison.': 'Public source: Google Places. This result is not verified by Génération Liaison.',
     'Voir le site de cette entreprise': 'Visit this company website',
     'Source publique : Annuaire des entreprises (SIRENE). Ces données ne vérifient pas les prestations.': 'Public source: French business registry (SIRENE). This data does not verify services.',
+    'Ville : {city}': 'City: {city}',
     'Profil externe non vérifié : réservation en ligne indisponible.': 'Unverified external listing: online booking is unavailable.',
     'Profil externe non vérifié : réservation en ligne indisponible. Utilisez uniquement les coordonnées publiques affichées.': 'Unverified external listing: online booking is unavailable. Use only the public contact details shown.',
     'Compte professionnel en attente de validation': 'Professional account pending validation',

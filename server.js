@@ -7018,7 +7018,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
         external: true,
         phone: row.phone,
         email: row.email,
-        address: [row.address, [row.postal_code, row.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || null,
+        address: [row.address, row.postal_code].filter(Boolean).join(', ') || null,
+        city: row.city || null,
         distanceKm: null
       }));
     }
@@ -7090,7 +7091,8 @@ app.post('/api/directory/search', requireAuth, async (req, res) => {
               source: 'sirene',
               description: null, photoUrl: null, serviceRadiusKm: null, verified: false, external: true,
               phone: null, email: null,
-              address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal, place.libelle_commune].filter(Boolean).join(' ') || null,
+              address: [place.numero_voie, place.type_voie, place.libelle_voie, place.code_postal].filter(Boolean).join(' ') || null,
+              city: place.libelle_commune || null,
               distanceKm: null
             };
           }));

@@ -13444,6 +13444,10 @@
                 card.append(mailLine);
             }
             if (professional.address) card.append(makeTextElement('p', `📍 ${professional.address}`, 'helper-text'));
+            if (professional.city) {
+                card.append(makeTextElement('p', window.generationLiaisonTranslate('Ville : {city}')
+                    .replace('{city}', () => professional.city), 'helper-text'));
+            }
             if (sources.has('sirene')) {
                 card.append(makeTextElement('p', window.generationLiaisonTranslate(
                     'Source publique : Annuaire des entreprises (SIRENE). Ces données ne vérifient pas les prestations.'

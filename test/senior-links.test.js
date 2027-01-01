@@ -7893,14 +7893,19 @@ test('directory reports public service failures separately from searches not att
       if (responseKind === 'bad-shape') return new Response('{}');
       if (responseKind === 'network-error') throw new Error('network');
       return new Response(JSON.stringify({ results: [{ nom_complet: 'Entreprise', siren: '123',
-        matching_etablissements: [{ etat_administratif: 'A', siret: '123456' }] }] }));
+        matching_etablissements: [{
+          etat_administratif: 'A', siret: '123456', code_postal: '69000', libelle_commune: 'Lyon'
+        }] }] }));
     };
     const body = { q: 'Testrecherche', latitude: 45.75, longitude: 4.85, radiusKm: 1 };
     const success = await request('/api/directory/search', { user: searcher, body });
     assert.equal(success.data.localityStatus, 'available');
     assert.equal(success.data.publicDirectoryStatus, 'available');
-    assert.ok(success.data.professionals.some(p => p.id === id && p.external && p.distanceKm === null));
-    assert.ok(success.data.professionals.some(p => p.id === 'sirene-123456'));
+    const external = success.data.professionals.find(p => p.id === id);
+    assert.ok(external && external.external && external.distanceKm === null);
+    assert.equal(external.city, 'Autre ville du département');
+    const sirene = success.data.professionals.find(p => p.id === 'sirene-123456');
+    assert.equal(sirene.city, 'Lyon');
     for (responseKind of ['http-error', 'bad-json', 'bad-shape', 'network-error']) {
       const failed = await request('/api/directory/search', { user: searcher, body });
       assert.equal(failed.status, 200);

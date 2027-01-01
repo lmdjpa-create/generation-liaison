@@ -33,6 +33,7 @@ async function searchGooglePlaces({
       'X-Goog-Api-Key': apiKey,
       'X-Goog-FieldMask': [
         'places.id', 'places.displayName', 'places.formattedAddress', 'places.nationalPhoneNumber',
+        'places.addressComponents',
         'places.internationalPhoneNumber', 'places.websiteUri', 'places.primaryTypeDisplayName',
         'places.businessStatus', 'places.regularOpeningHours.weekdayDescriptions',
         'places.currentOpeningHours.openNow', 'places.googleMapsUri'
@@ -55,6 +56,14 @@ async function searchGooglePlaces({
           .map(value => value.trim())
           .slice(0, 7)
         : [];
+      const addressComponents = Array.isArray(place.addressComponents) ? place.addressComponents : [];
+      const cityComponent = [
+        'locality',
+        'postal_town',
+        'administrative_area_level_3'
+      ].map(type => addressComponents.find(component =>
+        component?.types?.includes(type) && typeof component.longText === 'string' && component.longText.trim()
+      )).find(Boolean);
       return {
         id: `google-${place.id || normalizeText(place.displayName.text).replace(/[^a-z0-9]+/g, '-').slice(0, 80)}`,
         name: place.displayName.text,
@@ -69,6 +78,7 @@ async function searchGooglePlaces({
         phone: place.nationalPhoneNumber || place.internationalPhoneNumber || null,
         email: null,
         address: place.formattedAddress || null,
+        city: cityComponent?.longText.trim() || null,
         website: place.websiteUri || null,
         openingHours,
         openNow: typeof place.currentOpeningHours?.openNow === 'boolean'
@@ -97,7 +107,7 @@ function mergeExternalProfessionals(groups) {
         ].filter(Boolean));
         if (sources.size) existing.sources = [...sources];
         for (const field of [
-          'description', 'photoUrl', 'serviceRadiusKm', 'phone', 'email', 'website',
+          'description', 'photoUrl', 'serviceRadiusKm', 'phone', 'email', 'website', 'city',
           'openingHours', 'openNow', 'businessStatus', 'mapsUrl'
         ]) {
           const current = existing[field];

@@ -100,6 +100,7 @@ test('professional directory verification limits are translated into English', (
   assert.equal(window.generationLiaisonTranslate('Jour disponible pour un rendez-vous'), 'Available appointment day');
   assert.equal(window.generationLiaisonTranslate('Tous les jours'), 'Any day');
   assert.equal(window.generationLiaisonTranslate('Demandes de rendez-vous'), 'Appointment requests');
+  assert.equal(window.generationLiaisonTranslate('Ville : {city}'), 'City: {city}');
   assert.equal(window.generationLiaisonTranslate('Demandes et propositions de rendez-vous'), 'Appointment requests and proposals');
   assert.equal(window.generationLiaisonTranslate('1 demande en attente'), '1 request pending');
   assert.equal(window.generationLiaisonTranslate('{count} demandes en attente'), '{count} requests pending');
@@ -174,6 +175,7 @@ test('external directory cards show source hours, business status and map link',
     activity: 'Salon de coiffure',
     external: true,
     source: 'google',
+    city: 'Lyon',
     address: '10 rue Exemple, Lyon',
     openingHours: ['Lundi : 09:00–17:00'],
     openNow: false,
@@ -182,6 +184,7 @@ test('external directory cards show source hours, business status and map link',
   });
   const text = node => [node.textContent, ...node.children.map(text)].join(' ');
   assert.match(text(card), /Salon de coiffure/);
+  assert.match(text(card), /Ville : Lyon/);
   assert.match(text(card), /Lundi : 09:00–17:00/);
   assert.match(text(card), /actuellement fermé/);
   assert.match(text(card), /opérationnel/);
