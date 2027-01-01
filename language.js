@@ -5151,8 +5151,8 @@
     'Les proches ne voient que les étapes et notes pratiques lorsque leur compte est autorisé pour le profil ; les coordonnées ne leur sont pas transmises dans ce suivi.':
       'Family members can see updates and practical notes only when their account is authorized for the profile. Contact details are not shared in these updates.',
     'Annuaire des professionnels': 'Professional directory',
-    'Les professionnels dont le dossier est vérifié apparaissent en priorité.':
-      'Verified professionals appear first.',
+    'Les professionnels dont le dossier est vérifié apparaissent en priorité. Cette vérification du compte ne certifie pas les qualifications, les assurances ni la qualité des prestations.':
+      'Professionals whose account file has been reviewed appear first. This review does not certify qualifications, insurance, or service quality.',
     'Nom, activité ou service': 'Name, profession, or service',
     'Date souhaitée': 'Preferred date',
     'Trier par proximité (position utilisée uniquement pour ce tri)': 'Sort by distance (location used for sorting only)',
