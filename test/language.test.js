@@ -2947,6 +2947,7 @@ test('professional planning reset clears personal data and rejects old service r
     connectedUser: { id: 'alice', role: 'pro' }, planningLoadId: 0, servicePlanningLoadId: 0,
     window: { generationLiaisonTranslate: value => value },
     recipientLocationRevision: 0, professionalLocationRevision: 0, professionalSessionRevision: 0,
+    communeSearches: { professional: {} },
     recipientHomeCoordinates: { latitude: 48, longitude: 2 }, professionalHomeCoordinates: { latitude: 48, longitude: 2 },
     planningState: { members: ['Private information'], recipients: ['Private information'], servicePartners: [] },
     document: { getElementById: element },
@@ -3633,6 +3634,7 @@ test('professional location requests cannot update a later session', async () =>
     document: { getElementById: element },
     window: { generationLiaisonTranslate: text => text },
     professionalLocationRevision: 0, professionalSessionRevision: 0,
+    communeSearches: { professional: {} },
     professionalHomeCoordinates: null, connectedUser: { id: 'alice', hasHomeLocation: true },
     obtenirPositionActuelle: () => new Promise(resolve => { resolveLocation = resolve; }),
     planningRequest: () => new Promise(resolve => { resolveSave = resolve; }),
@@ -3658,6 +3660,37 @@ test('professional location requests cannot update a later session', async () =>
   assert.equal(context.connectedUser.id, 'bob');
   assert.equal(context.connectedUser.serviceRadiusKm, undefined);
   assert.deepEqual(toasts, []);
+});
+
+test('professional municipality lookup cannot overwrite a newer choice', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
+  const elements = {};
+  const element = id => elements[id] ||= {
+    value: '', hidden: false, textContent: '', listeners: {},
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+  };
+  const requests = [];
+  const context = {
+    document: { getElementById: element },
+    window: { generationLiaisonTranslate: text => text, generationLiaisonTranslateError: text => text },
+    professionalLocationRevision: 0, professionalHomeCoordinates: null,
+    communeSearches: { professional: {} },
+    choisirCommune: () => new Promise(resolve => requests.push(resolve))
+  };
+  const start = page.indexOf('        const choisirCommuneProfessionnelle = async () => {');
+  const end = page.indexOf("        document.getElementById('pro-home-location-button').addEventListener", start);
+  vm.runInNewContext(page.slice(start, end), context);
+  element('pro-home-city').value = 'Paris';
+  const first = element('pro-city-search').listeners.click();
+  element('pro-home-city').value = 'Lyon';
+  element('pro-home-city').listeners.input();
+  const second = element('pro-city-search').listeners.click();
+  requests[1]({ latitude: 45.7, longitude: 4.8, name: 'Lyon' });
+  await second;
+  requests[0]({ latitude: 48.8, longitude: 2.3, name: 'Paris' });
+  await first;
+  assert.equal(context.professionalHomeCoordinates.name, 'Lyon');
+  assert.match(element('pro-home-location-status').textContent, /Lyon/);
 });
 
 test('refreshing coordination choices preserves valid selections and invalidates revoked recipients', () => {
@@ -4939,6 +4972,7 @@ test('English professional location messages preserve locations and report error
   const context = {
     window: app.window, document: { getElementById: element },
     registrationHomeCoordinates: null, professionalHomeCoordinates: null, professionalLocationRevision: 0,
+    communeSearches: { professional: {} },
     connectedUser: { hasHomeLocation: true },
     obtenirPositionActuelle: async () => ({ latitude: 48, longitude: 2, accuracy: 34.6 }),
     choisirCommune: async () => ({ latitude: 48, longitude: 2, name: 'Paris' }),

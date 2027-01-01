@@ -8,6 +8,53 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'u
 const languageScript = fs.readFileSync(path.join(__dirname, '..', 'language.js'), 'utf8');
 const privacyPolicy = fs.readFileSync(path.join(__dirname, '..', 'privacy-policy.html'), 'utf8');
 
+test('directory suggestions keep typed text and ignore stale responses and sessions', async () => {
+  const input = {
+    value: '', listeners: {},
+    addEventListener(type, handler) { this.listeners[type] = handler; }
+  };
+  const list = { items: [], replaceChildren(...items) { this.items = items; } };
+  const status = { textContent: '' };
+  let timer;
+  const requests = [];
+  const context = {
+    connectedUser: { id: 'one' },
+    directorySuggestionsRevision: 0,
+    window: { generationLiaisonTranslate: value => value },
+    setTimeout(callback) { timer = callback; return 1; },
+    clearTimeout() {},
+    Option: function Option(value) { this.value = value; },
+    console
+  };
+  const start = source.indexOf('    function configurerSuggestionsAnnuaire(');
+  const end = source.indexOf('    function configurerAnnuaire()', start);
+  vm.runInNewContext(source.slice(start, end), context);
+  context.configurerSuggestionsAnnuaire(input, list, status, value =>
+    new Promise((resolve, reject) => requests.push({ value, resolve, reject })));
+  input.value = 'Pa'; input.listeners.input(); const first = timer();
+  input.value = 'Par'; input.listeners.input(); const second = timer();
+  requests[1].resolve(['Paris', 'Paris', 'Parthenay']);
+  await second;
+  assert.deepEqual(list.items.map(item => item.value), ['Paris', 'Parthenay']);
+  requests[0].resolve(['Pau']);
+  await first;
+  assert.deepEqual(list.items.map(item => item.value), ['Paris', 'Parthenay']);
+  assert.equal(input.value, 'Par');
+  input.value = 'Lyo'; input.listeners.input(); const third = timer();
+  context.connectedUser = { id: 'two' };
+  requests[2].resolve(['Lyon']);
+  await third;
+  assert.deepEqual(list.items, []);
+});
+
+test('professional starting point offers municipality before radius and retains GPS', () => {
+  const card = source.slice(source.indexOf('id="professional-location-card"'), source.indexOf('id="settings-account-closure"'));
+  assert.ok(card.indexOf('id="pro-home-city"') < card.indexOf('id="pro-service-radius"'));
+  assert.match(card, /id="pro-city-search"/);
+  assert.match(card, /id="pro-city-select"/);
+  assert.match(card, /id="pro-home-location-button"/);
+});
+
 function setup() {
   const elements = new Map();
   function makeElement(tag = 'div') {

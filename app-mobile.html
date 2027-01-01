@@ -2787,6 +2787,7 @@
             <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
             <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
             </div>
+            <button type="button" onclick="ouvrirAccessibilite()">Accessibilité : contraste et taille</button>
         </details>
         <div id="establishment-tablet-settings"></div>
     </section>
@@ -3109,6 +3110,7 @@
             <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
             <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
             </div>
+            <button type="button" onclick="ouvrirAccessibilite()">Accessibilité : contraste et taille</button>
         </details>
     </section>
     </div>
@@ -3940,16 +3942,6 @@
         <button type="button" onclick="choisirLocalisationFictive(false)">Retirer ou refuser pour cet exemple</button>
       </details>
     </section>
-    <section class="form-card" id="settings-accessibility">
-      <details class="senior-tab-disclosure">
-        <summary>Accessibilité : contraste et taille</summary>
-        <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
-        <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
-        <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
-        <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
-        <p id="senior-large-status" aria-live="polite"></p>
-      </details>
-    </section>
     <section class="form-card" id="settings-limits">
       <details class="senior-tab-disclosure">
         <summary>Limites et sécurité</summary>
@@ -4112,9 +4104,21 @@
     <section class="form-card" id="settings-simple-display" style="display:none;">
       <details class="senior-tab-disclosure">
         <summary>Réglages d’affichage</summary>
-        <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte. Elle agrandit les éléments sans retirer de fonctions.</p>
-        <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
-        <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
+        <div id="settings-simple-display-actions">
+          <p>La vue simplifiée est activée par défaut sur cet appareil et pour ce compte. Elle agrandit les éléments sans retirer de fonctions.</p>
+          <button type="button" class="simple-view-enable" onclick="changerVueSimplifiee(true)">Activer la vue simplifiée</button>
+          <button type="button" class="simple-view-disable" onclick="changerVueSimplifiee(false)">Utiliser l’affichage standard</button>
+        </div>
+        <section id="settings-accessibility">
+          <details class="senior-tab-disclosure">
+            <summary>Accessibilité : contraste et taille</summary>
+            <p>Renforce le contraste des textes et des boutons. Ce réglage est mémorisé sur cet appareil.</p>
+            <button type="button" id="high-contrast-toggle" aria-pressed="false" onclick="changerContrasteEleve()">Activer le contraste élevé</button>
+            <p>Vous pouvez aussi agrandir tout l’affichage sur cet appareil, sans masquer de fonctions.</p>
+            <button type="button" id="senior-large-toggle" aria-pressed="false" onclick="changerTailleSenior()">Agrandir tout l’affichage</button>
+            <p id="senior-large-status" aria-live="polite"></p>
+          </details>
+        </section>
       </details>
     </section>
     <section class="form-card" id="settings-weather" style="display:none;">
@@ -4400,8 +4404,15 @@
 <section class="form-card" id="professional-location-card">
           <details class="senior-tab-disclosure">
             <summary><span class="tile-icon" aria-hidden="true" style="background:#e6f4ee;">📍</span>Mon point de départ et mon rayon d’intervention</summary>
-            <p class="helper-text">La position sert uniquement à calculer la distance approximative jusqu’aux rendez-vous qui vous sont affectés. Elle n’est pas communiquée aux seniors ni envoyée à un service cartographique.</p>
+            <p class="helper-text">La commune saisie est transmise à geo.api.gouv.fr pour trouver son centre approximatif. La position sert uniquement à calculer la distance jusqu’aux rendez-vous qui vous sont affectés. Elle n’est pas communiquée aux seniors.</p>
             <form id="professional-location-form" class="form-grid">
+                <label for="pro-home-city">Ville ou commune de départ</label>
+                <input id="pro-home-city" type="text" maxlength="120" autocomplete="address-level2">
+                <label for="pro-home-postcode">Code postal</label>
+                <input id="pro-home-postcode" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code">
+                <button id="pro-city-search" type="button">Rechercher la commune</button>
+                <label for="pro-city-select" id="pro-city-label" hidden>Choisissez une commune</label>
+                <select id="pro-city-select" hidden></select>
                 <label for="pro-service-radius">Rayon d’intervention (1 à 500 km)</label>
                 <input id="pro-service-radius" type="number" min="1" max="500" step="1" value="30" required>
                 <button id="pro-home-location-button" type="button">Mettre à jour ma position depuis mon domicile</button>
@@ -4644,9 +4655,12 @@
         <summary><span class="tile-icon" aria-hidden="true" style="background:#f3e8fa;">🔎</span>Chercher un professionnel</summary>
     <form id="directory-search-form" class="form-grid">
         <label for="directory-search-query">Nom, activité ou service</label>
-        <input id="directory-search-query" type="search" maxlength="120" placeholder="Ex. aide à domicile">
+        <input id="directory-search-query" type="search" maxlength="120" placeholder="Ex. aide à domicile" list="directory-query-suggestions">
+        <datalist id="directory-query-suggestions"></datalist>
         <label for="directory-search-city">Ville</label>
-        <input id="directory-search-city" type="text" maxlength="120" autocomplete="address-level2">
+        <input id="directory-search-city" type="text" maxlength="120" autocomplete="address-level2" list="directory-city-suggestions">
+        <datalist id="directory-city-suggestions"></datalist>
+        <p id="directory-suggestions-status" class="helper-text" role="status" aria-live="polite"></p>
         <label for="directory-search-postcode">Code postal</label>
         <input id="directory-search-postcode" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="postal-code">
         <label for="directory-search-radius">Rayon local (km)</label>
@@ -5000,9 +5014,12 @@
     let directoryBookingClientsLoadId = 0;
     let directoryProposedSlotsLoadId = 0;
     let directoryLocation = null;
+    let directoryLocationRevision = 0;
+    let directorySuggestionsRevision = 0;
     const communeSearches = {
         directory: { key: '', communes: [] },
         registration: { key: '', communes: [] },
+        professional: { key: '', communes: [] },
         account: { key: '', communes: [] }
     };
     let directoryOffset = 0;
@@ -5529,6 +5546,7 @@
         videoCallState.active = true;
         videoCallState.targetName = targetName;
         videoCallState.authorization = authorization;
+        fermerDivulgationsEcran();
         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
         document.getElementById('screen-video-call').classList.add('active');
@@ -5788,6 +5806,26 @@
         fermerPagePersonneTuteur();
     }
 
+    function fermerDivulgationsEcran() {
+        const screen = document.querySelector('.screen-container.active');
+        if (!screen) return;
+        screen.querySelectorAll?.('details[open]').forEach(details => { details.open = false; });
+        if (screen.id === 'screen-establishment') fermerActionsEtablissement();
+        if (screen.id === 'screen-directory') {
+            directoryLocationRevision++;
+            directorySuggestionsRevision++;
+            document.getElementById('directory-city-suggestions').replaceChildren();
+            document.getElementById('directory-query-suggestions').replaceChildren();
+        }
+    }
+
+    function ouvrirAccessibilite() {
+        switchScreen('settings');
+        if (!document.getElementById('screen-settings').classList.contains('active')) return;
+        document.querySelector('#settings-simple-display > details').open = true;
+        document.querySelector('#settings-accessibility > details').open = true;
+    }
+
     function switchScreen(screenName, skipContacts = false) {
         if (screenName !== 'messages') document.body.classList.toggle('guardian-person-messaging', false);
         const focusedScreen = document.activeElement?.closest?.('.screen-container');
@@ -5819,6 +5857,10 @@
             return;
         }
 
+        const targetId = pendingGuardian && screenName === 'aidant' ? 'senior' : screenName;
+        if (document.querySelector('.screen-container.active')?.id !== `screen-${targetId}`) {
+            fermerDivulgationsEcran();
+        }
         globalThis.generationLiaisonHideVisiblePasswords?.();
         if (connectedUser.role === 'staff' && screenName !== 'staff') {
             careQrRevision++;
@@ -6870,11 +6912,12 @@
         const postcode = document.getElementById(postcodeId).value.trim();
         const key = JSON.stringify([city, postcode]);
         const state = communeSearches[kind];
+        const revision = state.revision = (state.revision || 0) + 1;
         const select = document.getElementById(selectId);
         if (state.key !== key) {
             state.key = '';
             const communes = await rechercherCommunes(city, postcode);
-            if (document.getElementById(cityId).value.trim() !== city ||
+            if (revision !== state.revision || document.getElementById(cityId).value.trim() !== city ||
                 document.getElementById(postcodeId).value.trim() !== postcode) {
                 throw new Error('La recherche a changé. Relancez-la.');
             }
@@ -7301,6 +7344,7 @@
         reinitialiserTachesPartagees();
         reinitialiserAnnuairePartage();
         directoryLoadId++;
+        directoryLocationRevision++;
         document.getElementById('directory-results').replaceChildren();
         if (connectedUser?.id !== user.id || connectedUser?.role !== user.role ||
             Boolean(connectedUser?.isCoordinator) !== Boolean(user.isCoordinator)) {
@@ -7342,9 +7386,13 @@
         }
         document.body.classList.toggle('soft-workspace', ['aidant', 'pro', 'staff', 'establishment'].includes(user.role));
         initialiserVueSenior(user);
+        document.getElementById('settings-simple-display').style.display = 'block';
+        document.getElementById('settings-simple-display-actions').hidden =
+            !['aidant', 'pro'].includes(user.role);
         if (user.passwordChangeRequired) {
             document.getElementById('auth-box').style.display = 'none';
             document.getElementById('nav-bar').style.display = 'none';
+            fermerDivulgationsEcran();
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-resident-password').classList.add('active');
             return;
@@ -7378,6 +7426,7 @@
         }
         if (user.role === 'establishment') {
             document.getElementById('auth-box').style.display = 'none';
+            fermerDivulgationsEcran();
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-establishment').classList.add('active');
             if (establishmentDocumentAuthorization !== authHeaders().Authorization) {
@@ -7398,6 +7447,7 @@
         }
         if (user.role === 'staff') {
             document.getElementById('auth-box').style.display = 'none';
+            fermerDivulgationsEcran();
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-staff').classList.add('active');
             document.getElementById('staff-account-manager').hidden = !staffAccessManager;
@@ -7455,8 +7505,6 @@
             ['senior', 'aidant'].includes(user.role) && !pendingAccess ? 'block' : 'none';
         document.getElementById('settings-senior-display').style.display =
             user.role === 'senior' && !pendingAccess ? 'block' : 'none';
-        document.getElementById('settings-simple-display').style.display =
-            ['aidant', 'pro'].includes(user.role) ? 'block' : 'none';
         document.getElementById('settings-senior-links').style.display = user.role === 'senior' ? 'block' : 'none';
         document.getElementById('senior-home-address-settings').hidden = user.role !== 'senior';
         document.getElementById('settings-aidant-links').style.display =
@@ -7488,6 +7536,7 @@
         demanderNotificationsAutomatiquement(user);
 
         if (pendingProfessional) {
+            fermerDivulgationsEcran();
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-pro').classList.add('active');
             chargerProfessionalVerificationDocuments();
@@ -7498,6 +7547,7 @@
         }
         if (pendingGuardian) {
             activeSeniorProfileId = '';
+            fermerDivulgationsEcran();
             document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
             document.getElementById('screen-senior').classList.add('active');
             chargerLegalGuardianDocuments();
@@ -13174,7 +13224,53 @@
 
     const directoryWeekdays = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
 
+    function configurerSuggestionsAnnuaire(input, list, status, rechercher) {
+        let revision = 0;
+        let timer;
+        input.addEventListener('input', () => {
+            const current = ++revision;
+            const value = input.value.trim();
+            const user = connectedUser;
+            const screenRevision = directorySuggestionsRevision;
+            clearTimeout(timer);
+            list.replaceChildren();
+            status.textContent = '';
+            if (value.length < 2) return;
+            timer = setTimeout(async () => {
+                try {
+                    const suggestions = await rechercher(value);
+                    if (current !== revision || screenRevision !== directorySuggestionsRevision || input.value.trim() !== value || connectedUser !== user) return;
+                    list.replaceChildren(...[...new Set(suggestions)].slice(0, 10).map(value => new Option(value)));
+                } catch (error) {
+                    if (current !== revision || screenRevision !== directorySuggestionsRevision || input.value.trim() !== value || connectedUser !== user) return;
+                    status.textContent = window.generationLiaisonTranslate('Suggestions indisponibles. Vous pouvez saisir votre recherche manuellement.');
+                    console.warn('Suggestions de l’annuaire indisponibles.', error);
+                }
+            }, 300);
+        });
+    }
+
     function configurerAnnuaire() {
+        const suggestionsStatus = document.getElementById('directory-suggestions-status');
+        configurerSuggestionsAnnuaire(document.getElementById('directory-search-city'),
+            document.getElementById('directory-city-suggestions'), suggestionsStatus,
+            async value => {
+                try {
+                    return (await rechercherCommunes(value, '')).map(commune => commune.nom);
+                } catch (error) {
+                    if (error.message === 'Aucune commune trouvée avec cette ville et ce code postal.') return [];
+                    throw error;
+                }
+            });
+        configurerSuggestionsAnnuaire(document.getElementById('directory-search-query'),
+            document.getElementById('directory-query-suggestions'), suggestionsStatus, async value => {
+                const result = await planningRequest('/api/directory/search', {
+                    method: 'POST', body: { q: value, limit: 20 }
+                });
+                const needle = value.toLocaleLowerCase();
+                return result.professionals.flatMap(item => [item.name, item.activity, item.description])
+                    .filter(item => typeof item === 'string' && item.length <= 120 && item.toLocaleLowerCase().includes(needle));
+            });
         const hoursContainer = document.getElementById('directory-weekly-hours');
         directoryWeekdays.forEach((day, dayOfWeek) => {
             const row = document.createElement('div');
@@ -13227,6 +13323,7 @@
         document.getElementById('directory-location-button').addEventListener('change', async () => {
             const status = document.getElementById('directory-location-status');
             const button = document.getElementById('directory-location-button');
+            const revision = ++directoryLocationRevision;
             if (!button.checked) {
                 directoryLocation = null;
                 status.textContent = window.generationLiaisonTranslate('Position effacée. La recherche nationale fonctionne sans position.');
@@ -13234,7 +13331,9 @@
                 return;
             }
             try {
-                directoryLocation = await obtenirPositionActuelle();
+                const location = await obtenirPositionActuelle();
+                if (revision !== directoryLocationRevision) return;
+                directoryLocation = location;
                 document.getElementById('directory-search-city').value = '';
                 document.getElementById('directory-search-postcode').value = '';
                 document.getElementById('directory-city-select').hidden = true;
@@ -13242,6 +13341,7 @@
                 status.textContent = window.generationLiaisonTranslate('Position relevée pour cette recherche uniquement (précision indicative : {accuracy} m). Elle ne sera pas enregistrée.').replace('{accuracy}', Math.round(directoryLocation.accuracy));
                 chargerAnnuaire();
             } catch (error) {
+                if (revision !== directoryLocationRevision) return;
                 directoryLocation = null;
                 button.checked = false;
                 status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de relever la position.');
@@ -13250,12 +13350,16 @@
         });
         ['directory-search-city', 'directory-search-postcode'].forEach(id => {
             document.getElementById(id).addEventListener('input', () => {
+                directoryLoadId++;
+                directoryLocationRevision++;
+                communeSearches.directory.revision = (communeSearches.directory.revision || 0) + 1;
                 directoryLocation = null;
                 document.getElementById('directory-location-button').checked = false;
                 document.getElementById('directory-city-select').hidden = true;
                 document.getElementById('directory-city-label').hidden = true;
             });
         });
+        document.getElementById('directory-search-query').addEventListener('input', () => { directoryLoadId++; });
         document.getElementById('directory-photo-url').addEventListener('input', mettreAJourApercuPhotoAnnuaire);
     }
 
@@ -19323,6 +19427,9 @@
         servicePlanningLoadId++;
         professionalSessionRevision++;
         professionalLocationRevision++;
+        communeSearches.professional.revision = (communeSearches.professional.revision || 0) + 1;
+        communeSearches.professional.key = '';
+        communeSearches.professional.communes = [];
         recipientLocationRevision++;
         professionalHomeCoordinates = null;
         recipientHomeCoordinates = null;
@@ -19335,6 +19442,8 @@
         ['member-form', 'service-partner-form', 'recipient-form', 'contact-form', 'visit-form']
             .forEach(id => document.getElementById(id).reset());
         document.getElementById('professional-location-form').reset();
+        document.getElementById('pro-city-select').hidden = true;
+        document.getElementById('pro-city-label').hidden = true;
         document.getElementById('professional-location-form').querySelector('button[type="submit"]').disabled = false;
         document.getElementById('pro-home-location-status').textContent = window.generationLiaisonTranslate('Position du domicile non enregistrée.');
         ['visit-member', 'service-partner-member', 'contact-recipient', 'visit-recipient']
@@ -20526,6 +20635,7 @@
             document.getElementById('aidant-wellbeing-shared').textContent =
                 window.generationLiaisonTranslate('Chargement des messages partagés…');
             directoryLoadId++;
+            directoryLocationRevision++;
             document.getElementById('directory-results').replaceChildren();
             reinitialiserCalendrier();
             reinitialiserPartagesAgenda();
@@ -20627,10 +20737,43 @@
         };
         document.getElementById('reg-city-search').addEventListener('click', choisirCommuneInscription);
         document.getElementById('reg-city-select').addEventListener('change', choisirCommuneInscription);
+        const choisirCommuneProfessionnelle = async () => {
+            const revision = ++professionalLocationRevision;
+            const status = document.getElementById('pro-home-location-status');
+            professionalHomeCoordinates = null;
+            status.textContent = window.generationLiaisonTranslate('Recherche de la commune…');
+            try {
+                const coordinates = await choisirCommune('professional', 'pro-home-city', 'pro-home-postcode', 'pro-city-select', 'pro-city-label');
+                if (revision !== professionalLocationRevision) return;
+                professionalHomeCoordinates = coordinates;
+                status.textContent = `${window.generationLiaisonTranslate('Centre approximatif sélectionné')} : ${coordinates.name}`;
+            } catch (error) {
+                if (revision !== professionalLocationRevision) return;
+                status.textContent = window.generationLiaisonTranslateError(error.message, 'Impossible de rechercher la commune.');
+            }
+        };
+        ['pro-home-city', 'pro-home-postcode'].forEach(id => {
+            document.getElementById(id).addEventListener('input', () => {
+                professionalLocationRevision++;
+                communeSearches.professional.revision = (communeSearches.professional.revision || 0) + 1;
+                professionalHomeCoordinates = null;
+                document.getElementById('pro-city-select').hidden = true;
+                document.getElementById('pro-city-label').hidden = true;
+                document.getElementById('pro-home-location-status').textContent =
+                    window.generationLiaisonTranslate('Recherchez et choisissez une commune, ou utilisez votre position GPS.');
+            });
+        });
+        document.getElementById('pro-city-search').addEventListener('click', choisirCommuneProfessionnelle);
+        document.getElementById('pro-city-select').addEventListener('change', choisirCommuneProfessionnelle);
         document.getElementById('pro-home-location-button').addEventListener('click', async () => {
             const status = document.getElementById('pro-home-location-status');
             const revision = ++professionalLocationRevision;
+            communeSearches.professional.revision = (communeSearches.professional.revision || 0) + 1;
             professionalHomeCoordinates = null;
+            document.getElementById('pro-home-city').value = '';
+            document.getElementById('pro-home-postcode').value = '';
+            document.getElementById('pro-city-select').hidden = true;
+            document.getElementById('pro-city-label').hidden = true;
             status.textContent = window.generationLiaisonTranslate('Localisation en cours…');
             try {
                 const coordinates = await obtenirPositionActuelle();
@@ -20649,13 +20792,14 @@
             event.preventDefault();
             const form = event.currentTarget;
             const serviceRadiusKm = Number(document.getElementById('pro-service-radius').value);
-            if (!professionalHomeCoordinates && !connectedUser?.hasHomeLocation) {
-                showToast(window.generationLiaisonTranslate('Relevez votre position depuis votre domicile avant d’enregistrer.'), false);
+            if (!professionalHomeCoordinates && (!connectedUser?.hasHomeLocation ||
+                document.getElementById('pro-home-city').value.trim() || document.getElementById('pro-home-postcode').value.trim())) {
+                showToast(window.generationLiaisonTranslate('Recherchez et choisissez une commune, ou utilisez votre position GPS.'), false);
                 return;
             }
             const submit = form.querySelector('button[type="submit"]');
             const revision = professionalSessionRevision;
-            professionalLocationRevision++;
+            const locationRevision = ++professionalLocationRevision;
             submit.disabled = true;
             try {
                 const result = await planningRequest('/api/planning/professional-location', {
@@ -20668,8 +20812,10 @@
                 });
                 if (revision !== professionalSessionRevision) return;
                 connectedUser = { ...connectedUser, ...result };
-                professionalHomeCoordinates = null;
-                document.getElementById('pro-home-location-status').textContent = window.generationLiaisonTranslate('Rayon et position du domicile enregistrés.');
+                if (locationRevision === professionalLocationRevision) {
+                    professionalHomeCoordinates = null;
+                    document.getElementById('pro-home-location-status').textContent = window.generationLiaisonTranslate('Rayon et position du domicile enregistrés.');
+                }
                 showToast(window.generationLiaisonTranslate('Zone d’intervention enregistrée'));
             } catch (error) {
                 if (revision !== professionalSessionRevision) return;
@@ -20957,6 +21103,7 @@
                     if (consent.establishment && !consent.establishment.decided) {
                         document.getElementById('care-onboarding-establishment').textContent = consent.establishment.establishment_name;
                         document.getElementById('care-onboarding-status').textContent = '';
+                        fermerDivulgationsEcran();
                         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
                         document.getElementById('nav-bar').style.display = 'none';
                         document.getElementById('screen-care-onboarding').classList.add('active');
@@ -23013,6 +23160,7 @@
         reinitialiserTachesPartagees();
         reinitialiserAnnuairePartage();
         directoryLoadId++;
+        directoryLocationRevision++;
         document.getElementById('directory-results').replaceChildren();
         document.body.classList.remove('senior-mode', 'senior-simple', 'senior-large', 'high-contrast', 'soft-workspace', 'simple-mode', 'staff-mode', 'establishment-mode', 'guardian-mode', 'guardian-profile-open', 'guardian-home-no-profile');
         document.body.classList.toggle('guardian-person-messaging', false);
@@ -23072,6 +23220,7 @@
         document.getElementById('resident-login-status').textContent = '';
         document.getElementById('main-app-senior').style.display = 'none';
         document.getElementById('nav-bar').style.display = 'none';
+        fermerDivulgationsEcran();
         document.querySelectorAll('.screen-container').forEach(screen => screen.classList.remove('active'));
         document.getElementById('screen-senior').classList.add('active');
         document.getElementById('auth-email').value = '';
@@ -23140,6 +23289,7 @@
         for (const search of Object.values(communeSearches)) {
             search.key = '';
             search.communes = [];
+            search.revision = (search.revision || 0) + 1;
         }
         professionalHomeCoordinates = null;
         recipientHomeCoordinates = null;
