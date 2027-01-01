@@ -6,6 +6,15 @@ const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '..', 'app-mobile.html'), 'utf8');
 
+test('announcement panel displays messages without a title or manual refresh button', () => {
+  const panel = source.match(/<section id="admin-announcements"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(panel);
+  assert.doesNotMatch(panel, /<h[1-6]\b/);
+  assert.doesNotMatch(panel, /<button\b[^>]*>Actualiser<\/button>/);
+  assert.match(panel, /aria-label="Messages importants"/);
+  assert.match(panel, /id="admin-announcements-list"/);
+});
+
 function node(tag = 'div') {
   return {
     tag, children: [], style: {}, textContent: '', listeners: {},
@@ -124,6 +133,7 @@ test('messages render directly as text without read or delete controls', async (
   assert.equal(card.children.length, 2);
   assert.equal(card.children[0].textContent, '<script>titre</script>');
   assert.equal(card.children[1].textContent, '<img src=x>');
+  assert.equal(card.children[1].style.fontWeight, 'bold');
 });
 
 test('announcement responses from a previous account are discarded', async () => {

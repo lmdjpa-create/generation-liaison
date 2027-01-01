@@ -2893,6 +2893,7 @@
     'Professionnels / intervenants': 'Professionals / service providers',
     'Soignants en établissement': 'Facility care staff',
     'Tous les comptes rattachés': 'All linked accounts',
+    'Messages importants': 'Important messages',
     'Messages de l’équipe et de l’établissement': 'Messages from the team and the facility',
     'Administration': 'Administration',
     'Impossible de marquer le message comme lu.': 'Unable to mark the message as read.',

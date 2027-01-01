@@ -1665,11 +1665,9 @@
     <details id="staff-auto-louis-details" class="senior-tab-disclosure" hidden><summary>Lia personnelle</summary><div data-louis-welcome="staff-louis"></div></details>
 </section>
 
-<section id="admin-announcements" class="form-card" hidden aria-label="Messages de l’équipe et de l’établissement">
-    <h3>Messages de l’équipe et de l’établissement</h3>
-    <button type="button" onclick="chargerMessagesAdministration()">Actualiser</button>
+<section id="admin-announcements" class="form-card" hidden aria-label="Messages importants">
     <p id="admin-announcements-status" role="status" aria-live="polite"></p>
-    <div id="admin-announcements-list" role="region" aria-label="Messages de l’équipe et de l’établissement" tabindex="0"></div>
+    <div id="admin-announcements-list" role="region" aria-label="Messages importants" tabindex="0"></div>
 </section>
 
 <!-- 📱 1. INTERFACE SÉNIOR (Avec Authentification) -->
@@ -14646,6 +14644,7 @@
                 card.append(makeTextElement('strong', item.title));
                 const message = makeTextElement('p', item.message);
                 message.style.whiteSpace = 'pre-wrap';
+                message.style.fontWeight = 'bold';
                 card.append(message);
                 const timer = setTimeout(() => {
                     state.timers.delete(timer);
